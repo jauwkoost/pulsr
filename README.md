@@ -114,6 +114,18 @@ From then on, logging in takes your password and a code. Lost your phone? Run `s
 
 Under **⋯ → Security and devices → View-only accounts** you create an account that can see everything but change nothing: no buttons, no logs, no console and no settings.
 
+## Let someone update one app
+
+Does someone else work on one of your apps? With an update link they can put a new version live themselves, without an account.
+
+1. Open the server, go to **Apps** and tap the app
+2. Choose **Update link**, enter who it is for and make the link
+3. Send the link and the password separately
+
+They see a page with the name of the app, whether there is a new version, and one button. Nothing else on your server can be reached with it. You get a notification when the link is used, and withdraw it in the same place or under **⋯ → Security and devices**. Links stop working by themselves on the date you choose, and after six wrong passwords in ten minutes the link is closed for a while.
+
+Only give a link to someone you trust: whoever can also change the code of the app can run that code on your server. Your dashboard has to be reachable for them, so [connect a domain](#connect-a-domain) first.
+
 ## Update
 
 When there is a new version, the overview shows an **Update** button. You can also run:

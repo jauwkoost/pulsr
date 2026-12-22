@@ -1,6 +1,6 @@
 // Service worker: push notifications, and keeping the app shell so the dashboard opens right away (also without a connection).
 // The data itself (/api) is never stored by the service worker.
-const CACHE = 'pulsr-v3';
+const CACHE = 'pulsr-v4';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/apple-touch-icon.png',
   '/vendor/xterm.js', '/vendor/xterm.css', '/vendor/addon-fit.js', '/vendor/qrcode.js'];
 
@@ -13,7 +13,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/u/')) return;
   if (e.request.mode === 'navigate') {
     // page: the network first (always the latest version), the stored version without a connection
     e.respondWith(fetch(e.request).then((r) => {

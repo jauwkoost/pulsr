@@ -2,6 +2,11 @@
 
 [Nederlands](CHANGELOG.nl.md)
 
+## 1.1.0
+
+**New**
+- Update links: give someone a link and a password to update one app with one button, without an account. You get a notification when it is used, and can withdraw the link at any time
+
 ## 1.0.0
 
 The first official release.

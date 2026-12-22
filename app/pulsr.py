@@ -34,6 +34,7 @@ import channels
 import console as con
 import discover
 import lang as i18n
+import links
 import registry
 import system as sysm
 from lang import num, tr
@@ -1136,6 +1137,7 @@ class Store:
                 CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
                 CREATE TABLE IF NOT EXISTS servers (name TEXT PRIMARY KEY, ts REAL, snap TEXT);
                 CREATE TABLE IF NOT EXISTS viewers (user TEXT PRIMARY KEY, pw TEXT, created INTEGER);
+                CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, label TEXT, server TEXT, project TEXT, pw TEXT, created INTEGER, expires INTEGER, used INTEGER);
             ''')
             for table, col in (('sessions', 'created INTEGER'), ('sessions', 'last_seen INTEGER'), ('sessions', 'ip TEXT'), ('sessions', 'label TEXT'),
                                ('sessions', 'viewer TEXT'), ('push_subs', 'viewer TEXT')):
@@ -1216,6 +1218,7 @@ class Dashboard:
         self.agent_ws = {}       # console session -> (Event, slot) for the connection of the agent
         self.hb = {'ok': None, 'ts': None, 'error': None}
         self.probes = {}         # server -> result of the port test from outside
+        self.links = links.Links(self, make_hash, check_hash)
         self.console_ok = {}     # session -> until when the console may open without a password
 
     def bump(self):
@@ -1317,6 +1320,7 @@ class Dashboard:
             self.store.x(f'DELETE FROM {table} WHERE server = ?', (name,))
         self.store.x('DELETE FROM servers WHERE name = ?', (name,))
         self.store.x('DELETE FROM notified WHERE owner = ?', (name,))
+        self.store.x('DELETE FROM links WHERE server = ?', (name,))
         self.store.x('DELETE FROM auto_deploy WHERE substr(key, 1, ?) = ?', (len(name) + 1, name + '|'))
         self.auto = {k for k in self.auto if not k.startswith(name + '|')}
         self.probes.pop(name, None)
@@ -1625,6 +1629,9 @@ class Dashboard:
             return res
         finally:
             self.waiting.pop(cmd['id'], None)
+
+    def jobs_of(self, server):
+        return self.local.jobs.public() if server == NAME else (self.servers.get(server) or {}).get('jobs') or []
 
     def history(self, server, rng):
         span, bucket = {'1h': (3600, 30), '24h': (86400, 600), '7d': (7 * 86400, 3600)}.get(rng, (86400, 600))
@@ -2269,6 +2276,13 @@ class Handler(BaseHTTPRequestHandler):
                                   f"connect-src 'self' wss://{self.headers.get('Host', '')} ws://{self.headers.get('Host', '')}"})
         if u.path == '/manifest.webmanifest':
             return self.send(200, i18n.page(os.path.join(STATIC, 'manifest.webmanifest'), i18n.lang()), STATIC_FILES[u.path])
+        if u.path.startswith('/u/'):
+            return self.send(200, i18n.page(os.path.join(STATIC, 'link.html'), i18n.lang()), 'text/html; charset=utf-8',
+                             {'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+                              'X-Robots-Tag': 'noindex'})
+        if u.path == '/api/link':
+            link = DASH.links.of(self.headers.get('X-Pulsr-Ticket'), self.headers.get('X-Pulsr-Link', ''))
+            return self.send(200, {'ok': True, **DASH.links.state(link)}) if link else self.send(401, {'error': tr('Enter the password again')})
         if u.path == '/healthz':
             return self.send(200, {'ok': True})
         if u.path in STATIC_FILES:
@@ -2304,6 +2318,8 @@ class Handler(BaseHTTPRequestHandler):
         viewer = self.viewer()
         if viewer and u.path not in VIEWER_GET:
             return self.send(403, {'error': tr('This account can only look')})
+        if u.path == '/api/links':
+            return self.send(200, {'ok': True, 'links': DASH.links.list(), 'base': f'https://{DOMAIN}' if DOMAIN else ''})
         if u.path == '/api/channels':
             return self.send(200, {'ok': True, 'channels': channels.public(DASH.notifier.channel_cfg())})
         if u.path == '/api/add-server':
@@ -2328,6 +2344,7 @@ class Handler(BaseHTTPRequestHandler):
                                 (int(time.time()),))
             return self.send(200, {'ok': True, 'twofa': bool(DASH.store.get('totp')), 'console_remember': DASH.console_remember(),
                                    'console_ready': bool(DASH.store.get('console_pw')), 'user': DASH.store.get('user'),
+                                   'links': DASH.links.list(), 'link_base': f'https://{DOMAIN}' if DOMAIN else '',
                                    'viewers': [r[0] for r in DASH.store.x('SELECT user FROM viewers ORDER BY user')],
                                    'sessions': [{'id': r[0][:12], 'created': r[1], 'last_seen': r[2], 'ip': r[3], 'label': (r[4] or tr('Unknown device')) + (f' ({r[6]})' if r[6] else ''),
                                                  'current': r[0] == me} for r in rows]})
@@ -2403,6 +2420,47 @@ class Handler(BaseHTTPRequestHandler):
         DASH.sites_ev.set()
         return self.send(200, {'ok': True})
 
+    def link(self, data):
+        """Someone with an update link: enter the password, look for a new version, update."""
+        ip, id, what = self.ip(), str(data.get('id', ''))[:80], data.get('do')
+        if blocklist.contains(DASH.local.block.items, ip):
+            return self.send(403, {'error': tr('This address is blocked')})
+        if what == 'open':
+            keys = ['link ' + ip, 'link ' + id]  # apart from the normal login, so nobody can lock you out with a link
+            if any(DASH.too_many(k) for k in keys):
+                return self.send(429, {'error': tr('Too many attempts. Wait ten minutes.')})
+            try:
+                ticket = DASH.links.open(id, data.get('password'))
+            except ValueError as e:
+                return self.send(410, {'error': str(e)})
+            if not ticket:
+                for k in keys:
+                    DASH.fails.setdefault(k, []).append(time.time())
+                time.sleep(1)
+                return self.send(401, {'error': tr('The password is incorrect, or this link no longer works')})
+            return self.send(200, {'ok': True, 'ticket': ticket})
+        link = DASH.links.of(self.headers.get('X-Pulsr-Ticket'), id)
+        if not link:
+            return self.send(401, {'error': tr('Enter the password again')})
+        if what == 'scan':
+            DASH.links.scan(link)
+            return self.send(200, {'ok': True})
+        if what != 'update':
+            return self.send(400, {'error': tr('Invalid request')})
+        try:
+            r = DASH.links.update(link)
+        except ValueError as e:
+            return self.send(409, {'error': str(e)})
+        server, project = link['server'], link['project']
+        log(f"update link: {link['label']} updates {project} on {server} from {ip}: {'started' if r.get('ok') else r.get('error')}")
+        if not r.get('ok'):
+            return self.send(502, {'error': tr('The update could not be started. The administrator can see why.')})
+        DASH.event(server, 'info', 'action', tr('Started: {0}', tr('Update {0}', project)), tr('update link of {0}', link['label']) + ' · ' + self.who())
+        if not DASH.in_quiet():
+            threading.Thread(target=DASH.notifier.send, args=({'title': tr('{0}: {1} is updating {2}', server, link['label'], project), 'body': tr('Through an update link.'),
+                                                               'url': '/#server/' + quote(server), 'tag': f"job-{r.get('job')}"},), daemon=True).start()
+        return self.send(200, {'ok': True})
+
     def _post(self):
         u = urlparse(self.path)
         try:
@@ -2444,6 +2502,8 @@ class Handler(BaseHTTPRequestHandler):
             log(f'logged in from {ip} ({sysm.device_label(self.headers.get("User-Agent"))})')
             DASH.event('', 'info', 'login', tr('Logged in to the dashboard'), (f'{viewer} · ' if viewer else '') + f'{sysm.device_label(self.headers.get("User-Agent"))} · {ip}')
             return self.send(200, {'ok': True, 'must_change': DASH.must_change()}, headers=self.cookie(tok, 30 * 86400))
+        if u.path == '/api/link':
+            return self.link(data)
         if u.path == '/api/logout':
             me = self.authed()
             if me:
@@ -2502,6 +2562,19 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     errors.append(f"{n}: {r.get('error')}")
             return self.send(502 if errors else 200, {'ok': not errors, 'error': '; '.join(errors)[:400]})
+        if u.path == '/api/links':
+            server, project = str(data.get('server', '')), str(data.get('project', ''))
+            if data.get('remove'):
+                old = DASH.links.remove(str(data['remove']))
+                if old:
+                    DASH.event(old[1], 'warn', 'security', tr('Update link of {0} for {1} withdrawn', old[0], old[2]), self.who())
+                return self.send(200, {'ok': True})
+            try:
+                id, pw = DASH.links.add(server, project, data.get('label'), data.get('password'), data.get('days', 30))
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            DASH.event(server, 'warn', 'security', tr('Update link for {0} created', project), f"{str(data.get('label')).strip()[:40]} · {self.who()}")
+            return self.send(200, {'ok': True, 'id': id, 'password': pw})
         if u.path == '/api/config':
             try:
                 backups, disks = clean_paths(data)

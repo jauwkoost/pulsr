@@ -53,7 +53,7 @@ class Languages(unittest.TestCase):
         class Spy(dict):
             def get(self, k, d=None):
                 keys.add(k)
-        for f in ('index.html', 'manifest.webmanifest'):
+        for f in ('index.html', 'link.html', 'manifest.webmanifest'):
             with open(os.path.join(APP, 'static', f)) as fh:
                 src, i = fh.read(), 0
                 while (j := src.find('«', i)) >= 0:
@@ -73,9 +73,10 @@ class Languages(unittest.TestCase):
 
     def test_page(self):
         for code in lang.NAMES:
-            p = lang.page(os.path.join(APP, 'static', 'index.html'), code).decode()
-            self.assertNotIn('«', p)
-            self.assertIn(f'<html lang="{code}">', p)
+            for f in ('index.html', 'link.html'):
+                p = lang.page(os.path.join(APP, 'static', f), code).decode()
+                self.assertNotIn('«', p)
+                self.assertIn(f'<html lang="{code}">', p)
 
 
 class Finding(unittest.TestCase):

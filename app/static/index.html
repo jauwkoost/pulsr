@@ -301,7 +301,7 @@ svg.chart text { font-size: 11px; fill: var(--faint); }
 #bform input { letter-spacing: 0; }
 .aform { padding: 4px 0 12px; display: grid; gap: 8px; }
 .aform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mute); }
-.aform input { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font-size: 16px; color: var(--ink); }
+.aform input, .aform select { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font-size: 16px; color: var(--ink); }
 .qr { background: #fff; border-radius: 12px; padding: 8px; width: 200px; margin: 6px auto 4px; }
 .qr svg { display: block; width: 100%; height: auto; }
 .secret { font-size: 14px; word-break: break-all; background: var(--card); padding: 4px 8px; border-radius: 6px; user-select: all; }
@@ -1550,15 +1550,15 @@ function drawChart(name) {
 function openSheet(kind, a, b) {
   closeSheet(true);
   S.sheet = kind === 'c' ? { kind, server: a, id: b, filter: '', live: false } : kind === 's' ? { kind, url: a }
-    : kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' ? { kind } : kind === 'cfg' || kind === 'block' ? { kind, server: a } : kind === 'ls' ? { kind, server: a } : { kind, server: a, target: b };
+    : kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' ? { kind } : kind === 'cfg' || kind === 'block' ? { kind, server: a } : kind === 'links' ? { kind, server: a, target: b } : kind === 'ls' ? { kind, server: a } : { kind, server: a, target: b };
   const back = document.createElement('div'); back.className = 'sheet-back'; back.id = 'sheet';
-  back.innerHTML = `<div class="sheet ${kind === 's' || kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' || kind === 'cfg' || kind === 'block' ? 'small' : ''}" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body" id="sheet-body"></div></div>`;
+  back.innerHTML = `<div class="sheet ${kind === 's' || kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' || kind === 'cfg' || kind === 'block' || kind === 'links' ? 'small' : ''}" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body" id="sheet-body"></div></div>`;
   back.addEventListener('click', (e) => { if (e.target === back) closeSheet(); });
   document.body.appendChild(back);
   document.body.style.overflow = 'hidden';
   swipeToClose(back.querySelector('.sheet'));
   if (!history.state?.sheet) history.pushState({ sheet: true }, '');
-  if (kind === 'sec') renderSecSheet(); else if (kind === 'add') renderAddSheet(); else if (kind === 'cfg') renderCfgSheet(); else if (kind === 'block') renderBlockSheet(); else if (kind === 'set') renderSetSheet(); else if (kind !== 'fix') renderSheet();
+  if (kind === 'sec') renderSecSheet(); else if (kind === 'add') renderAddSheet(); else if (kind === 'cfg') renderCfgSheet(); else if (kind === 'block') renderBlockSheet(); else if (kind === 'links') renderLinksSheet(); else if (kind === 'set') renderSetSheet(); else if (kind !== 'fix') renderSheet();
   if (kind === 'c') loadLogs(true);
 }
 function closeSheet(fromNav) {
@@ -1617,7 +1617,7 @@ function renderSheet() {
   if (S.sheet.kind === 's') return renderSiteSheet(body);
   if (S.sheet.kind === 'app' || S.sheet.kind === 'job') return renderJobSheet(body);
   if (S.sheet.kind === 'ls') return renderLsSheet(body);
-  if (S.sheet.kind === 'sec' || S.sheet.kind === 'set' || S.sheet.kind === 'fix' || S.sheet.kind === 'add' || S.sheet.kind === 'cfg' || S.sheet.kind === 'block') return;
+  if (S.sheet.kind === 'sec' || S.sheet.kind === 'set' || S.sheet.kind === 'fix' || S.sheet.kind === 'add' || S.sheet.kind === 'cfg' || S.sheet.kind === 'block' || S.sheet.kind === 'links') return;
   const s = S.state?.servers.find((x) => x.name === S.sheet.server);
   const c = s?.containers.find((x) => x.id === S.sheet.id);
   if (!c) { body.innerHTML = '<div class="empty">«This container no longer exists.»</div>'; return; }
@@ -1722,7 +1722,8 @@ function renderJobSheet(body) {
     acts = can ? `${running ? '<button class="btn" disabled>«Busy…»</button>' : `<button class="btn pri" data-deploy="${esc(a.project)}">${g.behind > 0 ? '«Update»' : '«Update again»'}</button>`}
       ${a.running ? `<button class="btn" data-rproj="${esc(a.project)}">«↻ Restart»</button>` : ''}
       ${a.rollback && !a.rollback.done && !running ? `<button class="btn" data-rollback="${esc(a.project)}">↶ «Roll back»</button>` : ''}
-      ${g.git ? `<button class="btn ${auto ? 'on' : ''}" data-auto="${esc(a.project)}" data-on="${auto ? 0 : 1}">${auto ? '✓ «Update automatically»' : '«Update automatically»'}</button>` : ''}` : '';
+      ${g.git ? `<button class="btn ${auto ? 'on' : ''}" data-auto="${esc(a.project)}" data-on="${auto ? 0 : 1}">${auto ? '✓ «Update automatically»' : '«Update automatically»'}</button>` : ''}
+      ${isSelf(a) ? '' : `<button class="btn" data-links="${esc(a.project)}">«Update link»</button>`}` : '';
   } else {
     const label = { apt: '«System updates»', reboot: '«Restart|a»', prune: '«Clean up Docker»', img: lastJob(s, 'img')?.label || '«Change version»' }[sh.target] || sh.target;
     head = `<div class="t">${label}</div><div class="s">${esc(s.name)}</div>`;
@@ -1844,6 +1845,7 @@ async function renderSecSheet() {
   let d;
   try { d = await api('/api/security'); } catch (e) { body.innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
   if (S.sheet?.kind !== 'sec') return;
+  S.linkBase = d.link_base;
   const others = d.sessions.filter((x) => !x.current).length;
   body.innerHTML = `
     <div class="sheet-h"><div><div class="t">«Security»</div><div class="s">«Login and devices»</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
@@ -1868,6 +1870,11 @@ async function renderSecSheet() {
       <p class="muted">«For someone who may look but not change anything: no buttons, no logs, no console and no settings.»</p>
       ${d.viewers.map((u) => `<div class="sesrow"><div class="tx"><div class="nm">${esc(u)}</div></div><button class="btn sm" data-vdel="${esc(u)}">«Remove»</button></div>`).join('')}
       <form class="aform" id="vadd"><label>«Username»<input name="user" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label>«Password (at least 10 characters)»<input name="password" type="password" autocomplete="new-password" minlength="10" required></label><div class="acts" style="margin:6px 0 0"><button class="btn">«Add account»</button></div><p class="err"></p></form>
+    </div>
+    <div class="secbox">
+      <div class="sec-t"><b>«Update links»</b><span class="muted">${d.links.length || ''}</span></div>
+      <p class="muted">«With an update link someone can update one app, without an account. You make one in the app itself, under Servers → Apps.»</p>
+      ${d.links.map(linkRow).join('')}
     </div>
     ${autheliaHtml()}
     <div class="secbox">
@@ -1894,6 +1901,45 @@ async function saveAccount(e, done, current) {
   if (v('password') !== v('password2')) { err.textContent = '«The two passwords are not the same»'; return; }
   try { await api('/api/account', { method: 'POST', body: JSON.stringify({ user: v('user').trim(), current: current ?? v('current'), password: v('password') }) }); done(); }
   catch (x) { err.textContent = x.message; }
+}
+// ---------- update links
+function linkRow(l) {
+  const gone = l.expires && l.expires < Date.now() / 1000;
+  return `<div class="sesrow"><div class="tx"><div class="nm">${esc(l.label)}${S.sheet.kind === 'sec' ? ` · ${esc(l.project)}` : ''}</div><div class="sub">${[S.sheet.kind === 'sec' ? sn(l.server) : '',
+    l.used ? `«used» ${ago(l.used)}` : '«not used yet»',
+    gone ? '<b class="warnt">«expired»</b>' : l.expires ? `«until ${new Date(l.expires * 1000).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}»` : '«no end date»'].filter(Boolean).join(' · ')}</div></div>
+    ${gone ? '' : `<button class="btn sm" data-lkcopy="${esc(l.id)}">«Copy|a»</button>`}<button class="btn sm danger" data-lkdel="${esc(l.id)}" data-label="${esc(l.label)}">«Withdraw»</button></div>`;
+}
+const linkUrl = (id) => (S.linkBase || location.origin) + '/u/' + id;
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('«Copied»'); } catch (e) { prompt('«Copy this:»', t); } }
+async function renderLinksSheet(made) {
+  const body = $('#sheet-body'), sh = S.sheet; if (!body) return;
+  let d;
+  try { d = await api('/api/links'); } catch (e) { body.innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
+  if (S.sheet !== sh) return;
+  S.linkBase = d.base;
+  const mine = d.links.filter((l) => l.server === sh.server && l.project === sh.target);
+  body.innerHTML = `
+    <div class="sheet-h"><div style="min-width:0"><div class="t">«Update link»</div><div class="s">${esc(sh.target)} · ${sn(sh.server)}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    ${made ? `<div class="secbox"><div class="sec-t"><span class="st"></span><b>«The link is ready»</b></div>
+      <p class="muted">«Send the password separately from the link, for example the link by email and the password by text message. You only see the password now.»</p>
+      <div class="fixlbl">«Link»</div><pre class="fixcmd" style="white-space:pre-wrap;word-break:break-all">${esc(linkUrl(made.id))}</pre>
+      <div class="fixlbl" style="margin-top:12px">«Password»</div><pre class="fixcmd">${esc(made.password)}</pre>
+      <div class="acts" style="margin-bottom:0"><button class="btn pri" id="lkc1">«Copy link»</button><button class="btn" id="lkc2">«Copy password»</button></div>
+      ${linkUrl('').startsWith('https:') ? '' : '<p class="err">«This dashboard has no https yet. The link then only works where this address works, and the password travels unencrypted. Connect a domain first: sudo pulsr domain»</p>'}</div>`
+    : `<p class="muted">«Someone with this link and the password can update this app with one button, and nothing else.»</p>
+      <div class="secbox"><form class="aform" id="lkadd"><label>«Who is it for?»<input name="label" maxlength="40" autocomplete="off" required placeholder="«for example a name»"></label>
+      <label>«Password (empty = Pulsr makes one)»<input name="password" type="text" minlength="10" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label>«Valid for»<select name="days">${[[1, '«1 day»'], [7, '«7 days»'], [30, '«30 days»'], [90, '«90 days»'], [365, '«1 year»'], [0, '«Until I withdraw it»']].map(([v, l]) => `<option value="${v}" ${v === 30 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="acts" style="margin:6px 0 0"><button class="btn pri">«Make link»</button></div><p class="err"></p></form></div>
+      <p class="muted" style="font-size:13px">«Only give a link to someone you trust. Whoever can also change the code of this app can run that code on your server.»</p>`}
+    ${mine.length ? `<div class="secbox"><div class="sec-t"><b>«Links for this app»</b><span class="muted">${mine.length}</span></div>${mine.map(linkRow).join('')}</div>` : ''}`;
+  if (made) { $('#lkc1').onclick = () => copyText(linkUrl(made.id)); $('#lkc2').onclick = () => copyText(made.password); return; }
+  $('#lkadd').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target, b = f.querySelector('button'), err = f.querySelector('.err'), v = Object.fromEntries(new FormData(f)); b.disabled = true; err.textContent = '';
+    try { const m = await api('/api/links', { method: 'POST', body: JSON.stringify({ ...v, days: +v.days, server: sh.server, project: sh.target }) }); if (S.sheet === sh) renderLinksSheet(m); }
+    catch (x) { err.textContent = x.message; b.disabled = false; }
+  };
 }
 // ---------- add server
 async function renderAddSheet() {
@@ -2285,6 +2331,13 @@ document.addEventListener('click', (e) => {
     if (confirm(`«Remove ${rs.dataset.rmserver} from Pulsr? Its charts are deleted too.»`)) api('/api/server/remove', { method: 'POST', body: JSON.stringify({ server: rs.dataset.rmserver }) }).then(() => { toast('«Removed»'); location.hash = ''; refresh(); }).catch((err) => toast(err.message));
     return;
   }
+  const lk = e.target.closest('[data-links]'); if (lk) return openSheet('links', S.sheet.server, lk.dataset.links);
+  const lc = e.target.closest('[data-lkcopy]'); if (lc) return copyText(linkUrl(lc.dataset.lkcopy));
+  const ld = e.target.closest('[data-lkdel]'); if (ld) {
+    if (confirm(`«Withdraw the link of ${ld.dataset.label}? It then stops working right away.»`)) api('/api/links', { method: 'POST', body: JSON.stringify({ remove: ld.dataset.lkdel }) })
+      .then(() => { toast('«Withdrawn»'); if (S.sheet?.kind === 'links') renderLinksSheet(); else if (S.sheet?.kind === 'sec') renderSecSheet(); }).catch((err) => toast(err.message));
+    return;
+  }
   const vd = e.target.closest('[data-vdel]'); if (vd) { if (confirm(`«Remove the account ${vd.dataset.vdel}?»`)) api('/api/viewers', { method: 'POST', body: JSON.stringify({ user: vd.dataset.vdel, remove: true }) }).then(() => renderSecSheet()).catch((err) => toast(err.message)); return; }
   if (e.target.closest('[data-selfup]')) return startJob(S.state.servers.find((x) => x.local).name, 'deploy', 'pulsr');
   if (e.target.closest('[data-siteadd]')) { const u = (prompt('«Address of the site, for example https://example.com»') || '').trim(); if (u) saveSite({ url: u }, '«Added, the first check follows right away»'); return; }
@@ -2385,7 +2438,7 @@ async function refresh() {
     saveState(S.state);
     const first = !Object.keys(S.hist).length;
     render();
-    if (S.sheet && !['sec', 'set', 'add', 'cfg', 'block'].includes(S.sheet.kind)) renderSheet();
+    if (S.sheet && !['sec', 'set', 'add', 'cfg', 'block', 'links'].includes(S.sheet.kind)) renderSheet();
     if (first) S.state.servers.forEach((s) => loadHistory(s.name));
   } catch (e) { S.failed = true; updateLive(); }
 }
@@ -2399,7 +2452,7 @@ function live() {
       S.state = JSON.parse(e.data);
       S.lastOk = Date.now(); S.failed = false; S.stale = false; S.live = true;
       render();
-      if (S.sheet && !['sec', 'set', 'add', 'cfg', 'block'].includes(S.sheet.kind)) renderSheet();
+      if (S.sheet && !['sec', 'set', 'add', 'cfg', 'block', 'links'].includes(S.sheet.kind)) renderSheet();
       clearTimeout(es._save); es._save = setTimeout(() => saveState(S.state), 3000);
     } catch (err) {}
   };

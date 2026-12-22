@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md)
 
+## 1.1.0
+
+**Nieuw**
+- Updatelinks: geef iemand een link en een wachtwoord om één app met één knop bij te werken, zonder account. Je krijgt een melding als hij wordt gebruikt en kunt de link altijd intrekken
+
 ## 1.0.0
 
 De eerste officiële versie.

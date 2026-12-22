@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>«Update»</title>
+<style>
+:root { --bg: #eef1f4; --card: #fff; --ink: #16202a; --mute: #5d6b78; --line: #dfe5ea; --ok: #1e8c6e; --bad: #c93c2c; --warn: #c7870a; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f151b; --card: #172029; --ink: #e8edf2; --mute: #9aa8b5; --line: #2b3843; --ok: #3cbf98; --bad: #ef6a5a; --warn: #e0a634; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+main { width: 100%; max-width: 400px; background: var(--card); border-radius: 20px; padding: 28px 24px; box-shadow: 0 6px 30px rgba(16,24,32,.08); }
+h1 { font-size: 24px; line-height: 1.25; margin: 0 0 6px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+p { margin: 0 0 18px; color: var(--mute); overflow-wrap: anywhere; }
+label { display: block; font-size: 14px; color: var(--mute); }
+input { width: 100%; margin: 6px 0 14px; padding: 12px 14px; font: inherit; font-size: 17px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+button { width: 100%; min-height: 50px; font: inherit; font-weight: 650; border: 0; border-radius: 13px; cursor: pointer; background: var(--ink); color: var(--bg); }
+button:disabled { opacity: .45; cursor: default; }
+button.plain { background: none; color: var(--mute); font-weight: 500; min-height: 44px; margin-top: 8px; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--ok) 55%, transparent); outline-offset: 2px; }
+.st { display: flex; gap: 11px; align-items: flex-start; margin: 16px 0 20px; }
+.st i { width: 11px; height: 11px; border-radius: 50%; margin-top: 7px; flex: none; background: var(--mute); }
+.st.ok i { background: var(--ok); } .st.bad i { background: var(--bad); } .st.new i { background: var(--warn); }
+.st b { display: block; } .st span { color: var(--mute); font-size: 14.5px; overflow-wrap: anywhere; }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 0 0 20px; }
+.bar div { height: 100%; width: 30%; border-radius: 3px; background: var(--ok); transition: width .6s; }
+.bar.wait div { animation: w 1.4s ease-in-out infinite; }
+@keyframes w { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .bar.wait div { animation: none; width: 100%; opacity: .5; } }
+.err { color: var(--bad); margin: 12px 0 0; font-size: 14.5px; }
+.err:empty { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <form id="login" hidden>
+    <h1>«Update an app»</h1>
+    <p>«Enter the password you received with this link.»</p>
+    <label>«Password»<input id="pw" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+    <button>«Continue»</button>
+  </form>
+  <div id="app" hidden>
+    <h1 id="name"></h1>
+    <div class="st" id="st" role="status"><i></i><div><b id="t"></b><span id="d"></span></div></div>
+    <div class="bar" id="bar" hidden><div></div></div>
+    <button id="go">«Update»</button>
+    <button id="scan" class="plain">«Check for a new version»</button>
+  </div>
+  <p class="err" id="err" role="alert"></p>
+</main>
+<script>
+const $ = (x) => document.getElementById(x), ID = location.pathname.split('/')[2] || '', KEY = 'pulsr-link-' + ID;
+let ticket = null, timer = null, last = null, scanAt = 0, scanFrom = 0, busy = false;
+try { ticket = sessionStorage.getItem(KEY); } catch (e) {}
+const keep = (t) => { ticket = t; try { if (t) sessionStorage.setItem(KEY, t); else sessionStorage.removeItem(KEY); } catch (e) {} };
+
+async function api(data) {
+  const r = await fetch('/api/link', { method: data ? 'POST' : 'GET', cache: 'no-store', credentials: 'omit', body: data ? JSON.stringify({ id: ID, ...data }) : undefined,
+    headers: { 'Content-Type': 'application/json', 'X-Pulsr': '1', 'X-Pulsr-Link': ID, 'X-Pulsr-Ticket': ticket || '' } });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw Object.assign(new Error(d.error || '«The server gives no answer. Try again in a moment.»'), { code: r.status });
+  return d;
+}
+function login() {
+  clearTimeout(timer); keep(null); last = null;
+  $('app').hidden = true; $('login').hidden = false; $('pw').value = ''; $('pw').focus();
+}
+function show(s) {
+  last = s;
+  $('login').hidden = true; $('app').hidden = false;
+  $('name').textContent = s.name; document.title = s.name;
+  const scanning = !s.running && scanAt && Date.now() - scanAt < 60000 && (s.checked || 0) <= scanFrom;
+  if (!scanning) scanAt = 0;
+  let c = '', t, d = '';
+  if (s.running) { t = '«Updating…»'; d = '«This can take a few minutes. You can close this page; the update continues.»'; }
+  else if (s.result === 'failed') { c = 'bad'; t = '«The update failed»'; d = '«The administrator has been notified and can see what went wrong.»'; }
+  else if (s.why) { c = 'bad'; t = '«Not possible right now»'; d = s.why; }
+  else if (s.new) { c = 'new'; t = '«A new version is ready»'; d = (s.changes === 1 ? '«1 change»' : `«${s.changes} changes»`) + (s.subject ? `: ${s.subject}` : ''); }
+  else if (s.result === 'ok') { c = 'ok'; t = '«Updated»'; d = '«The new version is running.»'; }
+  else if (s.git) { c = 'ok'; t = '«Up to date»'; d = '«There is no new version. Just made a change? Then check again.»'; }
+  else { t = '«Ready to update»'; d = '«Pulsr gets the latest version and restarts the app.»'; }
+  if (scanning) { c = ''; t = '«Checking…»'; d = ''; }
+  $('st').className = 'st ' + c; $('t').textContent = t; $('d').textContent = d;
+  $('bar').hidden = !s.running; $('bar').className = 'bar' + (s.progress == null ? ' wait' : '');
+  $('bar').firstElementChild.style.width = s.progress == null ? '' : Math.max(4, Math.round(s.progress * 100)) + '%';
+  $('go').hidden = s.running; $('go').disabled = busy || scanning || !s.ready;
+  $('go').textContent = s.result === 'failed' && !s.new ? '«Try again»' : '«Update»';
+  $('scan').hidden = s.running || !s.git; $('scan').disabled = !!scanning;
+}
+async function load() {
+  clearTimeout(timer);
+  try { show(await api()); $('err').textContent = ''; }
+  catch (e) { if (e.code === 401) return login(); if (!last) $('err').textContent = e.message; }  // without a connection: keep trying
+  timer = setTimeout(load, last?.running || scanAt ? 2500 : 15000);
+}
+$('login').onsubmit = async (e) => {
+  e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; $('err').textContent = '';
+  try { keep((await api({ do: 'open', password: $('pw').value.trim() })).ticket); await load(); }
+  catch (x) { $('err').textContent = x.code ? x.message : '«The server gives no answer. Try again in a moment.»'; }
+  b.disabled = false;
+};
+async function act(what) {
+  if (busy) return; busy = true; $('err').textContent = '';
+  $('go').disabled = true;
+  let msg = '';
+  if (what === 'scan') { scanAt = Date.now(); scanFrom = last.checked || 0; show(last); }
+  try { await api({ do: what }); } catch (e) { if (e.code === 401) { busy = false; return login(); } scanAt = 0; msg = e.message; }
+  busy = false; await load(); $('err').textContent = msg;
+}
+$('go').onclick = () => act('update');
+$('scan').onclick = () => act('scan');
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ticket) load(); });
+if (ticket) load(); else login();
+</script>
+</body>
+</html>
