@@ -1,6 +1,6 @@
 // Service worker: pushmeldingen, en de app-schil bewaren zodat het dashboard meteen opent (ook zonder verbinding).
 // De gegevens zelf (/api) worden nooit door de service worker bewaard.
-const CACHE = 'pulsr-v1';
+const CACHE = 'pulsr-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/apple-touch-icon.png',
   '/vendor/xterm.js', '/vendor/xterm.css', '/vendor/addon-fit.js', '/vendor/qrcode.js'];
 

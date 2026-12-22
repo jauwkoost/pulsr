@@ -371,8 +371,13 @@ body { touch-action: manipulation; }
 @media (max-width: 760px) {
   .tabs { display: none; }
   .bar-row { height: 50px; }
-  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .bnav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  /* Op de telefoon scrolt alleen het middenstuk; de balken staan gewoon in de pagina. Na het toetsenbord zet iOS
+     elementen met position: fixed of sticky soms op de verkeerde plek (WebKit-fout in iOS 26), dus die gebruiken we hier niet. */
+  html, body { height: 100%; overflow: hidden; }
+  #root { height: 100%; display: flex; flex-direction: column; overflow-y: auto; }
+  #root > .topbar { position: relative; flex: none; }
+  #root > main { flex: 1; min-height: 0; width: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 24px; }
+  .bnav { display: grid; grid-template-columns: repeat(5, 1fr); flex: none; position: relative; z-index: 10;
     background: var(--head); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
     border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
   .bn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; color: var(--faint); font-size: 11px; font-weight: 600; padding: 4px 0; }
@@ -481,6 +486,14 @@ async function api(path, opts = {}) {
   if (!r.ok || j.ok === false) { const err = new Error(j.error || '«Something went wrong»'); err.data = j; throw err; }
   return j;
 }
+// wat er scrolt: op de telefoon het middenstuk, op een groot scherm de pagina zelf
+const scroller = () => { const m = $('#app'); return m && getComputedStyle(m).overflowY === 'auto' ? m : document.scrollingElement; };
+// een invoerveld eerst loslaten voordat het verdwijnt, anders blijft iOS rekenen met een open toetsenbord
+function hideKeyboard() { const a = document.activeElement; if (a && a !== document.body) a.blur(); }
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  if (window.visualViewport?.offsetTop || (innerWidth <= 760 && scrollY)) window.scrollTo(0, innerWidth <= 760 ? 0 : scrollY);
+}, 100));
 function toast(msg) {
   document.querySelectorAll('.toast').forEach((t) => t.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
@@ -656,7 +669,7 @@ function currentTab() {
   return t;
 }
 window.addEventListener('hashchange', () => {
-  S.shell = null; closeSheet(true); window.scrollTo(0, 0);
+  S.shell = null; closeSheet(true); hideKeyboard(); scroller().scrollTo(0, 0);
   store.set('lastHash', location.hash);
   const t = tabFromHash(); if (t.startsWith('srv:')) store.set('lastServer', t.slice(4));
   render();
@@ -1529,6 +1542,7 @@ function openSheet(kind, a, b) {
 function closeSheet(fromNav) {
   if (!S.sheet && !$('#sheet')) return;
   clearInterval(S.logTimer);
+  if ($('#sheet')?.contains(document.activeElement)) hideKeyboard();
   S.sheet = null; $('#sheet')?.remove(); document.body.style.overflow = '';
   if (!fromNav && history.state?.sheet) history.back();
 }
@@ -2030,7 +2044,7 @@ function closeConsole(fromNav) {
   try { ws?.close(); } catch (e) {}
   try { C.term?.dispose(); } catch (e) {}
   C.term = null; C.fit = null; C.pw = null;
-  el.remove(); document.body.style.overflow = '';
+  hideKeyboard(); el.remove(); document.body.style.overflow = '';
   if (!fromNav && history.state?.term) history.back();
 }
 function fitViewport() {
@@ -2255,7 +2269,7 @@ function live() {
 }
 function start() {
   clearInterval(timer); clearInterval(histTimer);
-  root.innerHTML = ''; S.shell = null;
+  hideKeyboard(); root.innerHTML = ''; S.shell = null;
   // eerst de laatst bekende stand tonen, zodat de app meteen iets laat zien
   const cached = store.get('state', null);
   if (cached && !S.state) { S.state = cached; S.stale = true; render(); }
@@ -2280,7 +2294,7 @@ window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() =
 // omlaag trekken om te verversen (vooral handig als app op het beginscherm)
 (() => {
   let y0 = null, dy = 0;
-  addEventListener('touchstart', (e) => { y0 = scrollY <= 0 && !S.sheet && !$('#term') && !$('.menu') ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  addEventListener('touchstart', (e) => { y0 = scroller().scrollTop <= 0 && !S.sheet && !$('#term') && !$('.menu') ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
   addEventListener('touchmove', (e) => {
     if (y0 == null) return;
     dy = Math.max(0, e.touches[0].clientY - y0);
