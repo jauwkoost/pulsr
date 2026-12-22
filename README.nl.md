@@ -122,7 +122,7 @@ Werkt iemand anders aan een van je apps? Met een updatelink zet diegene zelf een
 2. Kies **Updatelink**, vul in voor wie hij is en maak de link
 3. Stuur de link en het wachtwoord apart van elkaar
 
-Die persoon ziet een pagina met de naam van de app, of er een nieuwe versie is, en één knop. Verder is er niets op je server mee te bereiken. Je krijgt een melding als de link wordt gebruikt en trekt hem in op dezelfde plek, of bij **⋯ → Beveiliging en apparaten**. Links stoppen vanzelf op de datum die je kiest, en na zes foute wachtwoorden in tien minuten gaat de link even op slot.
+Die persoon ziet een pagina met de naam van de app, of er een nieuwe versie is, en een knop om bij te werken. Na een update kan diegene ook terug naar de vorige versie; dan gaat alleen de app terug, niet de gegevens. Verder is er niets op je server mee te bereiken. Je krijgt een melding als de link wordt gebruikt en trekt hem in op dezelfde plek, of bij **⋯ → Beveiliging en apparaten**. Links stoppen vanzelf op de datum die je kiest, en na zes foute wachtwoorden in tien minuten gaat de link even op slot.
 
 Geef een link alleen aan iemand die je vertrouwt: wie ook de code van de app mag wijzigen, kan die code op je server laten draaien. Je dashboard moet voor diegene bereikbaar zijn, dus [koppel eerst een domein](#een-domein-koppelen).
 

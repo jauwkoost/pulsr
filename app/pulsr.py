@@ -2445,19 +2445,20 @@ class Handler(BaseHTTPRequestHandler):
         if what == 'scan':
             DASH.links.scan(link)
             return self.send(200, {'ok': True})
-        if what != 'update':
+        if what not in ('update', 'rollback'):
             return self.send(400, {'error': tr('Invalid request')})
         try:
-            r = DASH.links.update(link)
+            r = DASH.links.update(link, undo=what == 'rollback')
         except ValueError as e:
             return self.send(409, {'error': str(e)})
         server, project = link['server'], link['project']
-        log(f"update link: {link['label']} updates {project} on {server} from {ip}: {'started' if r.get('ok') else r.get('error')}")
+        log(f"update link: {link['label']}: {what} {project} on {server} from {ip}: {'started' if r.get('ok') else r.get('error')}")
         if not r.get('ok'):
-            return self.send(502, {'error': tr('The update could not be started. The administrator can see why.')})
-        DASH.event(server, 'info', 'action', tr('Started: {0}', tr('Update {0}', project)), tr('update link of {0}', link['label']) + ' · ' + self.who())
+            return self.send(502, {'error': tr('This could not be started. The administrator can see why.')})
+        DASH.event(server, 'info', 'action', tr('Started: {0}', tr('Update {0}', project) if what == 'update' else tr('Roll back {0} to the previous version', project)), tr('update link of {0}', link['label']) + ' · ' + self.who())
+        title = tr('{0}: {1} is updating {2}', server, link['label'], project) if what == 'update' else tr('{0}: {1} puts back the previous version of {2}', server, link['label'], project)
         if not DASH.in_quiet():
-            threading.Thread(target=DASH.notifier.send, args=({'title': tr('{0}: {1} is updating {2}', server, link['label'], project), 'body': tr('Through an update link.'),
+            threading.Thread(target=DASH.notifier.send, args=({'title': title, 'body': tr('Through an update link.'),
                                                                'url': '/#server/' + quote(server), 'tag': f"job-{r.get('job')}"},), daemon=True).start()
         return self.send(200, {'ok': True})
 

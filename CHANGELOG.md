@@ -2,6 +2,11 @@
 
 [Nederlands](CHANGELOG.nl.md)
 
+## 1.2.0
+
+**New**
+- With an update link you can also go back to the previous version. This also works with links you already made
+
 ## 1.1.0
 
 **New**

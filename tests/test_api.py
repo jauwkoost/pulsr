@@ -195,6 +195,32 @@ class Api(unittest.TestCase):
         self.assertEqual(g('/api/link', {'id': id, 'do': 'update'}, **t)[0], 409, 'too soon')
         self.assertTrue(any('Eve' in json.dumps(e) for e in c('/api/events?server=box')[1].values() if isinstance(e, list)))
 
+        # back to the previous version: right after an update, once, and only when there is one
+        self.assertIsNone(st['previous'])
+        self.assertEqual(g('/api/link', {'id': id, 'do': 'rollback'}, **t)[0], 409)
+        app['rollback'] = {'old': 'aaa111', 'old_subj': 'Old cart', 'new': 'bbb222', 'done': False}
+        push([{**job, 'status': 'ok', 'ended': time.time()}], l_hash='zzz')
+        self.assertIsNone(g('/api/link', **t)[1]['previous'], 'something else is running by now')
+        push([{**job, 'status': 'ok', 'ended': time.time()}], l_hash='bbb')
+        self.assertEqual(g('/api/link', **t)[1]['previous'], {'version': 'aaa111', 'subject': 'Old cart'})
+        th = threading.Thread(target=lambda: out.append(g('/api/link', {'id': id, 'do': 'rollback'}, **t)))
+        th.start()
+        time.sleep(0.5)
+        cmds = push(l_hash='bbb')
+        self.assertEqual([(x['job'], x['target']) for x in cmds], [('rollback', 'shop')])
+        push(results=[{'id': cmds[0]['id'], 'ok': True, 'job': 'j2'}], l_hash='bbb')
+        th.join()
+        self.assertEqual(out[-1][0], 200)
+        st = g('/api/link', **t)[1]
+        self.assertEqual((st['running'], st['undo'], st['previous']), (True, True, None))
+        app['rollback']['done'] = True
+        undone = [{**job, 'id': 'j2', 'label': 'Roll back shop', 'status': 'ok', 'ended': time.time()}]
+        push(undone, scanned=time.time() + 1, behind=1, l_hash='aaa', r_hash='bbb')
+        st = g('/api/link', **t)[1]
+        self.assertEqual((st['back'], st['new'], st['ready'], st['previous']), (True, False, False, None))
+        push(undone, scanned=time.time() + 1, behind=2, l_hash='aaa', r_hash='ccc')
+        self.assertEqual([g('/api/link', **t)[1][k] for k in ('back', 'new', 'ready')], [False, True, True])
+
         # another link cannot use this ticket; a withdrawn link stops right away
         two = c('/api/links', {'server': 'box', 'project': 'other', 'label': 'Bob', 'password': 'chosen-password', 'days': 0})[1]
         self.assertEqual(g('/api/link', X_Pulsr_Ticket=t['X_Pulsr_Ticket'], X_Pulsr_Link=two['id'])[0], 401)

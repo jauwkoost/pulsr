@@ -48,6 +48,7 @@ button.plain { background: none; color: var(--mute); font-weight: 500; min-heigh
     <div class="st" id="st" role="status"><i></i><div><b id="t"></b><span id="d"></span></div></div>
     <div class="bar" id="bar" hidden><div></div></div>
     <button id="go">«Update»</button>
+    <button id="undo" class="plain">↶ «Back to the previous version»</button>
     <button id="scan" class="plain">«Check for a new version»</button>
   </div>
   <p class="err" id="err" role="alert"></p>
@@ -76,9 +77,13 @@ function show(s) {
   const scanning = !s.running && scanAt && Date.now() - scanAt < 60000 && (s.checked || 0) <= scanFrom;
   if (!scanning) scanAt = 0;
   let c = '', t, d = '';
-  if (s.running) { t = '«Updating…»'; d = '«This can take a few minutes. You can close this page; the update continues.»'; }
+  if (s.running && s.undo) { t = '«Putting the previous version back…»'; d = '«This can take a few minutes. You can close this page; it continues.»'; }
+  else if (s.running) { t = '«Updating…»'; d = '«This can take a few minutes. You can close this page; the update continues.»'; }
+  else if (s.result === 'failed' && s.undo) { c = 'bad'; t = '«Going back failed»'; d = '«The administrator has been notified and can see what went wrong.»'; }
   else if (s.result === 'failed') { c = 'bad'; t = '«The update failed»'; d = '«The administrator has been notified and can see what went wrong.»'; }
   else if (s.why) { c = 'bad'; t = '«Not possible right now»'; d = s.why; }
+  else if (s.back) { c = 'ok'; t = '«The previous version is running»'; d = '«The newer version was rolled back. The next new version can be installed again.»'; }
+  else if (s.result === 'ok' && s.undo && !s.new) { c = 'ok'; t = '«The previous version is running»'; }
   else if (s.new) { c = 'new'; t = '«A new version is ready»'; d = (s.changes === 1 ? '«1 change»' : `«${s.changes} changes»`) + (s.subject ? `: ${s.subject}` : ''); }
   else if (s.result === 'ok') { c = 'ok'; t = '«Updated»'; d = '«The new version is running.»'; }
   else if (s.git) { c = 'ok'; t = '«Up to date»'; d = '«There is no new version. Just made a change? Then check again.»'; }
@@ -88,7 +93,8 @@ function show(s) {
   $('bar').hidden = !s.running; $('bar').className = 'bar' + (s.progress == null ? ' wait' : '');
   $('bar').firstElementChild.style.width = s.progress == null ? '' : Math.max(4, Math.round(s.progress * 100)) + '%';
   $('go').hidden = s.running; $('go').disabled = busy || scanning || !s.ready;
-  $('go').textContent = s.result === 'failed' && !s.new ? '«Try again»' : '«Update»';
+  $('go').textContent = s.result === 'failed' && !s.undo && !s.new ? '«Try again»' : '«Update»';
+  $('undo').hidden = !s.previous; $('undo').disabled = busy || !!scanning;
   $('scan').hidden = s.running || !s.git; $('scan').disabled = !!scanning;
 }
 async function load() {
@@ -105,13 +111,17 @@ $('login').onsubmit = async (e) => {
 };
 async function act(what) {
   if (busy) return; busy = true; $('err').textContent = '';
-  $('go').disabled = true;
+  $('go').disabled = $('undo').disabled = true;
   let msg = '';
   if (what === 'scan') { scanAt = Date.now(); scanFrom = last.checked || 0; show(last); }
   try { await api({ do: what }); } catch (e) { if (e.code === 401) { busy = false; return login(); } scanAt = 0; msg = e.message; }
   busy = false; await load(); $('err').textContent = msg;
 }
 $('go').onclick = () => act('update');
+$('undo').onclick = () => {
+  const p = last.previous; if (!p) return;
+  if (confirm(`«Go back to version ${p.version}?»${p.subject ? `\n${p.subject}` : ''}\n\n«Only the app goes back, not its data. The current version can not be installed again after this; a newer one can.»`)) act('rollback');
+};
 $('scan').onclick = () => act('scan');
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ticket) load(); });
 if (ticket) load(); else login();
