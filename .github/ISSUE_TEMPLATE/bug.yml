@@ -7,11 +7,11 @@ body:
       value: "Is it a security problem? Then do not report it here, but see SECURITY.md. English and Dutch are both fine."
   - type: textarea
     id: what
-    attributes: { label: What happens, and what did you expect? }
+    attributes: { label: "What happens, and what did you expect?" }
     validations: { required: true }
   - type: textarea
     id: status
-    attributes: { label: Output of "sudo pulsr status", render: text }
+    attributes: { label: 'Output of "sudo pulsr status"', render: text }
   - type: textarea
     id: logs
-    attributes: { label: Last lines of "sudo pulsr logs", description: Remove addresses and keys first., render: text }
+    attributes: { label: 'Last lines of "sudo pulsr logs"', description: 'Remove addresses and keys first.', render: text }

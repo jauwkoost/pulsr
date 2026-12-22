@@ -45,5 +45,5 @@ jobs:
       - name: Create the release and move the branch stable
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "Pulsr $GITHUB_REF_NAME" --notes-file /tmp/notes.md
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Pulsr $GITHUB_REF_NAME" --notes-file /tmp/notes.md
           git push origin "$GITHUB_SHA:refs/heads/stable"
