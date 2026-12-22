@@ -1,0 +1,559 @@
+#!/usr/bin/env bash
+# Manage Pulsr on this server. "pulsr help" shows the commands.
+set -euo pipefail
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+DIR="$(dirname "$(dirname "$SELF")")"
+ENV="$DIR/.env"
+LANG_=en YES=""
+
+# ---------------------------------------------------------------- helpers
+t() { if [ "$LANG_" = nl ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
+bold() { printf '\n\033[1m%s\033[0m\n' "$(t "$1" "$2")"; }
+ok() { printf '\033[32m✓\033[0m %s\n' "$(t "$1" "$2")"; }
+warn() { printf '\033[33m! %s\033[0m\n' "$(t "$1" "$2")"; }
+die() { printf '\033[31m✗ %s\033[0m\n' "$(t "$1" "$2")" >&2; exit 1; }
+get() { [ -f "$ENV" ] && sed -n "s/^$1='\\(.*\\)'\$/\\1/p" "$ENV" | tail -1 || true; }
+put() { # name value; values never contain a single quote
+  local tmp; tmp="$(mktemp "$ENV.XXXX")"
+  { [ -f "$ENV" ] && grep -v "^$1=" "$ENV" || true; printf "%s='%s'\n" "$1" "$2"; } >"$tmp"
+  chmod 600 "$tmp"; mv "$tmp" "$ENV"
+}
+say() { printf '  %s ' "$1" >&2; }
+ask() { # question default -> answer
+  local a=""
+  if [ -z "$YES" ]; then say "$1${2:+ [$2]}:"; read -r a <&3 || a=""; fi
+  a="${a#"${a%%[![:space:]]*}"}"; a="${a%"${a##*[![:space:]]}"}"
+  printf '%s' "${a:-$2}"
+}
+yes_no() { # question default(y/n)
+  local a="" hint="y/N"; [ "$2" = y ] && hint="Y/n"
+  [ "$LANG_" = nl ] && hint="${hint//y/j}" && hint="${hint//Y/J}"
+  if [ -z "$YES" ]; then say "$1 [$hint]:"; read -r a <&3 || a=""; fi
+  case "${a:-$2}" in y* | Y* | j* | J*) return 0 ;; *) return 1 ;; esac
+}
+choose() { # question option... -> number
+  local q="$1" i=0 o a=""; shift
+  if [ -n "$YES" ]; then echo 1; return; fi
+  printf '  %s\n' "$q" >&2
+  for o in "$@"; do i=$((i + 1)); printf '    %s) %s\n' "$i" "$o" >&2; done
+  while :; do
+    say "[1]:"; read -r a <&3 || a=""
+    a="${a:-1}"; [[ "$a" =~ ^[0-9]+$ ]] && [ "$a" -ge 1 ] && [ "$a" -le $# ] && { echo "$a"; return; }
+  done
+}
+secret() { # question -> answer, not visible while typing
+  local a=""
+  say "$1:"; read -rs a <&3 || a=""; echo >&2
+  printf '%s' "$a"
+}
+new_password() { # question minimum default -> password, asked twice
+  local a b
+  while :; do
+    a="$(secret "$1")"
+    if [ -z "$a" ] && [ -n "$3" ]; then printf '%s' "$3"; return; fi
+    if [ "${#a}" -lt "$2" ]; then warn "At least $2 characters." "Minstens $2 tekens." >&2; continue; fi
+    b="$(secret "$(t "Once more" "Nog een keer")")"
+    [ "$a" = "$b" ] && { printf '%s' "$a"; return; }
+    warn "Not the same, try again." "Niet gelijk, probeer opnieuw." >&2
+  done
+}
+root() { [ "$(id -u)" = 0 ] || die "Run this with sudo." "Voer dit uit met sudo."; }
+installed() { [ -f "$ENV" ] || die "Pulsr is not set up yet. Run: sudo pulsr setup" "Pulsr is nog niet ingesteld. Voer uit: sudo pulsr setup"; }
+is_agent() { [ "$(get COMPOSE_FILE)" = docker-compose.agent.yml ]; }
+need_dashboard() { ! is_agent || die "Do this on the server with the dashboard: $(get PULSR_URL)" "Doe dit op de server met het dashboard: $(get PULSR_URL)"; }
+dc() { (cd "$DIR" && docker compose "$@"); }
+tool() { dc --progress quiet run --rm --no-deps -T dashboard python /app/pulsr.py "$@"; } # runs even when the dashboard is stopped
+port_used() { if command -v ss >/dev/null; then ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; else (exec 4<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi; }
+who_listens() { ss -ltnpH "sport = :$1" 2>/dev/null | grep -o '(("[^"]*"' | head -1 | tr -d '("' || true; }
+local_ip() { ip -4 route get 1.1.1.1 2>/dev/null | grep -o 'src [0-9.]*' | cut -d' ' -f2 || true; }
+public_ip() { curl -4 -fsS --max-time 6 https://api.ipify.org 2>/dev/null || curl -4 -fsS --max-time 6 https://ifconfig.me 2>/dev/null || true; }
+address() { local d; d="$(get PULSR_DOMAIN)"; if [ -n "$d" ]; then echo "https://$d"; else echo "http://$(local_ip):$(get PULSR_PORT)"; fi; }
+ufw_on() { command -v ufw >/dev/null && ufw status 2>/dev/null | head -1 | grep -qw active; }
+open_ports() { # ports...
+  ufw_on || return 0
+  if yes_no "$(t "The firewall (ufw) is on. Open port $* for Pulsr?" "De firewall (ufw) staat aan. Poort $* openen voor Pulsr?")" y; then
+    local p; for p in "$@"; do ufw allow "$p/tcp" >/dev/null; done
+  fi
+}
+wait_up() {
+  local i
+  for i in $(seq 1 40); do curl -fsS --max-time 2 "http://127.0.0.1:$(get PULSR_PORT)/healthz" >/dev/null 2>&1 && return 0; sleep 1; done
+  dc logs --tail 20 >&2
+  die "Pulsr did not start, see the log above." "Pulsr start niet, zie het logboek hierboven."
+}
+install_url() { local u; u="$(get PULSR_INSTALL_URL)"; echo "${u:-https://raw.githubusercontent.com/jauwkoost/pulsr/main/install.sh}"; }
+
+# ---------------------------------------------------------------- setup
+cmd_setup() {
+  root
+  local agent="" url="" token="" name="" domain="" port="" user=admin pw=admin console="" conpw="" auto="" multi="" answer
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --agent) agent=1 ;;
+      --yes) YES=1 ;;
+      --lang) LANG_="$2"; shift ;;
+      --url) url="${2%/}"; shift ;;
+      --token) token="$2"; shift ;;
+      --name) name="$2"; shift ;;
+      --port) port="$2"; shift ;;
+      *) die "Unknown option: $1" "Onbekende optie: $1" ;;
+    esac
+    shift
+  done
+  if [ -f "$ENV" ]; then
+    yes_no "$(t "Pulsr is already set up here. Go through the questions again?" "Pulsr is hier al ingesteld. De vragen opnieuw doorlopen?")" y || exit 0
+    if [ -z "$agent" ] && is_agent; then agent=1; url="${url:-$(get PULSR_URL)}"; token="${token:-$(get PULSR_TOKEN)}"; fi
+    name="${name:-$(get PULSR_NAME)}"; port="${port:-$(get PULSR_PORT)}"
+  fi
+
+  bold "Servers" "Servers"
+  if [ -z "$agent" ] && yes_no "$(t "Do you have more than one server to monitor?" "Heb je meerdere servers om in de gaten te houden?")" n; then
+    multi=1
+    t "  One server gets the dashboard. The others only get a small agent that reports to it." "  Eén server krijgt het dashboard. De andere krijgen alleen een kleine agent die daaraan rapporteert."
+    answer="$(choose "$(t "What is this server?" "Wat is deze server?")" "$(t "The server with the dashboard (start here)" "De server met het dashboard (begin hier)")" "$(t "An extra server, the dashboard is already running elsewhere" "Een extra server, het dashboard draait al ergens anders")")"
+    [ "$answer" = 2 ] && agent=1
+  fi
+  while :; do
+    name="$(ask "$(t "Name of this server" "Naam van deze server")" "${name:-$(hostname -s 2>/dev/null || hostname)}")"
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9\ ._-]{0,39}$ ]] && break
+    [ -z "$YES" ] || die "Invalid name: $name" "Ongeldige naam: $name"
+    warn "Use letters, digits, spaces, dots and hyphens." "Gebruik letters, cijfers, spaties, punten en streepjes."; name=""
+  done
+
+  if [ -n "$agent" ]; then setup_agent "$name" "$url" "$token"; return; fi
+
+  bold "Login" "Inloggen"
+  user="$(ask "$(t "Username" "Gebruikersnaam")" admin)"
+  [[ "$user" =~ ^[A-Za-z0-9._-]{2,32}$ ]] || die "Use 2 to 32 letters, digits, dots or hyphens." "Gebruik 2 tot 32 letters, cijfers, punten of streepjes."
+  if [ -z "$YES" ]; then pw="$(new_password "$(t "Password (at least 10 characters, Enter = admin)" "Wachtwoord (minstens 10 tekens, Enter = admin)")" 10 admin)"; fi
+  [ "$pw" = admin ] && warn "The password is now \"admin\". Pulsr asks you to choose your own the first time you log in; do that right away." "Het wachtwoord is nu \"admin\". Bij de eerste keer inloggen vraagt Pulsr om een eigen wachtwoord; doe dat meteen."
+
+  bold "Address" "Adres"
+  port="${port:-8110}"
+  if [ "$(get PULSR_PORT)" != "$port" ]; then while port_used "$port"; do port=$((port + 1)); done; fi
+  while :; do
+    port="$(ask "$(t "Port for Pulsr" "Poort voor Pulsr")" "$port")"
+    if ! [[ "$port" =~ ^[0-9]{2,5}$ ]] || [ "$port" -gt 65535 ]; then warn "Not a valid port." "Geen geldige poort."; port=8110; continue; fi
+    if [ "$(get PULSR_PORT)" = "$port" ] || ! port_used "$port"; then break; fi
+    warn "Port $port is already in use." "Poort $port is al in gebruik."; port=$((port + 1))
+  done
+  t "  With a domain you get https. That is needed for notifications and for installing Pulsr as an app." "  Met een domein krijg je https. Dat is nodig voor meldingen en om Pulsr als app te installeren."
+  if yes_no "$(t "Connect a domain now?" "Nu een domein koppelen?")" n; then
+    domain="$(ask_domain "")"
+  fi
+
+  bold "Options" "Opties"
+  if yes_no "$(t "Allow a root console in the browser, with its own password?" "Een root-console in de browser toestaan, met een eigen wachtwoord?")" n; then
+    console=1
+    conpw="$(new_password "$(t "Console password (at least 10 characters)" "Consolewachtwoord (minstens 10 tekens)")" 10 "")"
+  fi
+  if yes_no "$(t "Update Pulsr automatically when there is a new version?" "Pulsr automatisch bijwerken als er een nieuwe versie is?")" n; then auto=1; fi
+
+  bold "Installing" "Installeren"
+  token="$(get PULSR_TOKEN)"; [ -n "$token" ] || token="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  common_env "$name" "$token"
+  put COMPOSE_FILE docker-compose.yml
+  put PULSR_PORT "$port"
+  if [ -n "$domain" ] || [ -n "$(get PULSR_DOMAIN)" ]; then put PULSR_LISTEN "127.0.0.1:$port"; else put PULSR_LISTEN "0.0.0.0:$port"; fi
+  put PULSR_CONSOLE "${console:-0}"
+  t "› building (this takes a minute the first time)" "› bouwen (de eerste keer duurt dit een minuutje)"
+  dc build -q dashboard
+  printf '%s\n' "$pw" | tool set-login "$user"
+  tool set-lang "$LANG_"
+  tool set-auto "$([ -n "$auto" ] && echo on || echo off)"
+  if [ -n "$console" ]; then printf '%s\n' "$conpw" | tool set-console-password; fi
+  dc up -d --remove-orphans
+  wait_up
+  ok "Pulsr is running." "Pulsr draait."
+  if [ -n "$domain" ]; then connect_domain "$domain"; elif [ -z "$(get PULSR_DOMAIN)" ]; then open_ports "$port"; fi
+
+  bold "Done!" "Klaar!"
+  t "  Open:      $(address)" "  Open:           $(address)"
+  t "  Username:  $user" "  Gebruikersnaam: $user"
+  [ "$pw" = admin ] && t "  Password:  admin (choose your own right after logging in)" "  Wachtwoord:     admin (kies meteen na het inloggen je eigen)"
+  if [ -z "$(get PULSR_DOMAIN)" ]; then
+    t "  This address works on your own network. With a rented server, use its public IP address." "  Dit adres werkt in je eigen netwerk. Gebruik bij een gehuurde server het publieke IP-adres."
+    t "  Connect a domain later: sudo pulsr domain" "  Later een domein koppelen: sudo pulsr domain"
+  fi
+  if [ -n "$multi" ]; then echo; cmd_add_server; else t "  Add another server later: sudo pulsr add-server" "  Later nog een server toevoegen: sudo pulsr add-server"; fi
+  t "  All commands: pulsr help" "  Alle opdrachten: pulsr help"
+}
+
+common_env() { # name token
+  mkdir -p "$DIR/data"
+  [ -f "$DIR/data/config.json" ] || printf '{\n  "sites": [],\n  "backups": [],\n  "disks": []\n}\n' >"$DIR/data/config.json"
+  put PULSR_NAME "$1"
+  put PULSR_TOKEN "$2"
+  put PULSR_LANG "$LANG_"
+  put PULSR_TZ "$( (timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || true) | head -1 | tr -cd 'A-Za-z0-9_/+-')"
+  put PULSR_DIR "$DIR"
+  # without systemd "/" is often not shared, and Docker then refuses rslave
+  case "$(findmnt -no PROPAGATION / 2>/dev/null || true)" in *shared* | *slave*) put PULSR_HOST_MOUNT ro,rslave ;; *) put PULSR_HOST_MOUNT ro ;; esac
+  put PULSR_COMMIT "$(git -c safe.directory='*' -C "$DIR" rev-parse HEAD 2>/dev/null || true)"
+  chmod 700 "$DIR/data"
+  ln -sf "$DIR/bin/pulsr" /usr/local/bin/pulsr
+}
+
+setup_agent() { # name url token
+  local name="$1" url="$2" token="$3" answer code
+  bold "Connect to the dashboard" "Verbinden met het dashboard"
+  if [ -z "$url" ] || [ -z "$token" ]; then
+    t "  You find both in Pulsr: menu (⋯) → Add server. Or run \"sudo pulsr add-server\" on the server with the dashboard." "  Je vindt ze allebei in Pulsr: menu (⋯) → Server toevoegen. Of voer \"sudo pulsr add-server\" uit op de server met het dashboard."
+  fi
+  while :; do
+    [ -n "$url" ] || url="$(ask "$(t "Address of the dashboard (https://…)" "Adres van het dashboard (https://…)")" "")"
+    [ -n "$token" ] || token="$(ask "$(t "Key (token)" "Sleutel (token)")" "")"
+    url="${url%/}"; [[ "$url" =~ ^https?://[A-Za-z0-9.:_-]+$ ]] || { [ -z "$YES" ] || die "Invalid address." "Ongeldig adres."; warn "That is not a valid address." "Dat is geen geldig adres."; url=""; continue; }
+    [[ "$token" =~ ^[A-Za-z0-9_-]{16,128}$ ]] || { [ -z "$YES" ] || die "Invalid key." "Ongeldige sleutel."; warn "That is not a valid key." "Dat is geen geldige sleutel."; token=""; continue; }
+    answer="$(printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -sS --max-time 15 -K - -G --data-urlencode "name=$name" -w '\n%{http_code}' "$url/api/agent/check" 2>&1 || true)"
+    code="$(printf '%s' "$answer" | tail -1)"
+    [ "$code" = 200 ] && break
+    if [ "$code" = 401 ]; then warn "The dashboard does not accept this key." "Het dashboard accepteert deze sleutel niet."; token=""
+    else warn "Cannot reach a dashboard at $url ($(printf '%s' "$answer" | head -1 | cut -c1-120))" "Geen dashboard bereikbaar op $url ($(printf '%s' "$answer" | head -1 | cut -c1-120))"; url=""; fi
+    [ -z "$YES" ] || exit 1
+  done
+  ok "Connected to the dashboard." "Verbonden met het dashboard."
+  if [[ "$url" == http://* ]]; then
+    warn "This address has no https: the key and all commands travel unencrypted. Only do this on your own network or through Tailscale." "Dit adres heeft geen https: de sleutel en alle opdrachten gaan onversleuteld. Doe dit alleen in je eigen netwerk of via Tailscale."
+    yes_no "$(t "Continue?" "Doorgaan?")" "$([ -n "$YES" ] && echo y || echo n)" || exit 1
+  fi
+  if printf '%s' "$answer" | grep -q '"taken":true' && [ "$(get PULSR_NAME)" != "$name" ]; then
+    warn "The dashboard already has a server called \"$name\"." "Het dashboard heeft al een server met de naam \"$name\"."
+    if ! yes_no "$(t "Is that this same server?" "Is dat deze zelfde server?")" n; then
+      [ -z "$YES" ] || die "Choose another name with --name." "Kies een andere naam met --name."
+      setup_agent "$(ask "$(t "Another name for this server" "Een andere naam voor deze server")" "$name-2")" "$url" "$token"; return
+    fi
+  fi
+  common_env "$name" "$token"
+  put COMPOSE_FILE docker-compose.agent.yml
+  put PULSR_URL "$url"
+  if yes_no "$(t "Allow the root console for this server in the dashboard?" "De root-console voor deze server toestaan in het dashboard?")" n; then put PULSR_CONSOLE 1; else put PULSR_CONSOLE 0; fi
+  t "› building (this takes a minute the first time)" "› bouwen (de eerste keer duurt dit een minuutje)"
+  dc up -d --build --quiet-pull --remove-orphans
+  sleep 6
+  if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' pulsr-agent 2>/dev/null)" != "true 0" ]; then dc logs --tail 20 >&2; die "The agent did not start." "De agent start niet."; fi
+  bold "Done!" "Klaar!"
+  t "  \"$name\" appears in the dashboard within a minute: $url" "  \"$name\" verschijnt binnen een minuut in het dashboard: $url"
+  t "  Updates: this server follows the dashboard by itself." "  Bijwerken: deze server volgt het dashboard vanzelf."
+}
+
+# ---------------------------------------------------------------- domain
+ask_domain() { # current
+  local d
+  while :; do
+    d="$(ask "$(t "Domain (for example pulsr.example.com)" "Domein (bijvoorbeeld pulsr.voorbeeld.nl)")" "$1")"
+    d="${d#http://}"; d="${d#https://}"; d="${d%%/*}"; d="${d,,}"
+    [[ "$d" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$ ]] && { printf '%s' "$d"; return; }
+    [ -z "$YES" ] || exit 1
+    warn "That is not a valid domain." "Dat is geen geldig domein." >&2
+  done
+}
+
+connect_domain() { # domain
+  local d="$1" port pub loc now a
+  port="$(get PULSR_PORT)"; pub="$(public_ip)"; loc="$(local_ip)"
+  bold "Step 1: point the domain to this server" "Stap 1: het domein naar deze server laten wijzen"
+  t "  Log in where you manage your domain and add this DNS record:" "  Log in waar je je domein beheert en voeg dit DNS-record toe:"
+  printf '\n      Type A   %s   →   %s\n\n' "$d" "${pub:-$(t "the public IP address of this server" "het publieke IP-adres van deze server")}"
+  if [ -n "$pub" ] && [ "$pub" != "$loc" ]; then
+    t "  This server is behind a router. Also forward ports 80 and 443 in the router to $loc." "  Deze server staat achter een router. Stuur in de router ook de poorten 80 en 443 door naar $loc."
+  fi
+  while [ -z "$YES" ]; do
+    now="$(getent ahostsv4 "$d" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+    if [ -n "$now" ] && [ "$now" = "$pub" ]; then ok "$d points to this server." "$d wijst naar deze server."; break; fi
+    if [ -n "$now" ]; then t "  $d now points to $now (that can be right if you use Cloudflare)." "  $d wijst nu naar $now (dat kan kloppen als je Cloudflare gebruikt)."
+    else t "  $d does not point anywhere yet. It can take a few minutes after adding the record." "  $d wijst nog nergens naar. Na het toevoegen kan het een paar minuten duren."; fi
+    a="$(ask "$(t "Enter = check again, s = continue anyway" "Enter = opnieuw kijken, s = toch doorgaan")" "")"
+    case "$a" in s* | S*) break ;; esac
+  done
+
+  bold "Step 2: https" "Stap 2: https"
+  put PULSR_DOMAIN "$d"
+  put PULSR_LISTEN "127.0.0.1:$port"
+  put COMPOSE_PROFILES ""
+  local npm; npm="$(docker ps --format '{{.Names}} {{.Image}}' | awk '/nginx-proxy-manager/ || $1=="npm" {print $1; exit}')"
+  local web; web="$(who_listens 443)"; [ -n "$web" ] || web="$(who_listens 80)"
+  if [ -n "$npm" ]; then domain_npm "$d" "$port" "$npm"
+  elif [ "$(docker inspect -f '{{.State.Running}}' pulsr-caddy 2>/dev/null)" = true ]; then domain_own "$d" "$port"
+  elif [ -f /etc/caddy/Caddyfile ] && command -v caddy >/dev/null && { [ "$web" = caddy ] || [ -z "$web" ]; }; then domain_caddy "$d" "$port"
+  elif command -v nginx >/dev/null && [ -d /etc/nginx/conf.d ] && { [ "$web" = nginx ] || [ -z "$web" ]; }; then domain_nginx "$d" "$port"
+  elif [ -z "$web" ]; then domain_own "$d" "$port"
+  else
+    t "  Port 80 or 443 is already used by: $web" "  Poort 80 of 443 is al in gebruik door: $web"
+    t "  Add a site there that forwards https://$d to this address, with WebSockets allowed:" "  Voeg daar een site toe die https://$d doorstuurt naar dit adres, met WebSockets toegestaan:"
+    printf '\n      http://%s:%s\n\n' "$(docker0)" "$port"
+    listen_docker "$port"
+  fi
+  dc up -d --remove-orphans
+  wait_up
+  t "  Checking https://$d …" "  https://$d controleren…"
+  for a in 1 2 3 4 5 6; do
+    if curl -fsS --max-time 8 "https://$d/healthz" >/dev/null 2>&1; then ok "https://$d works!" "https://$d werkt!"; return; fi
+    [ -z "$YES" ] || break
+    sleep 5
+  done
+  warn "https://$d does not answer yet. Check the DNS record and ports 80 and 443, then try: sudo pulsr domain" "https://$d antwoordt nog niet. Controleer het DNS-record en de poorten 80 en 443 en probeer daarna: sudo pulsr domain"
+  t "  Until then you can use the address without a domain again with: sudo pulsr domain off" "  Tot die tijd kun je het adres zonder domein weer gebruiken met: sudo pulsr domain off"
+}
+
+docker0() { local a; a="$(ip -4 -o addr show docker0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1 || true)"; echo "${a:-172.17.0.1}"; }
+listen_docker() { put PULSR_LISTEN "127.0.0.1:$1,$(docker0):$1"; } # also reachable for a proxy in a container, not from outside
+
+domain_own() {
+  t "  No web server is running yet, so Pulsr starts its own (Caddy). It arranges the certificate by itself." "  Er draait nog geen webserver, dus Pulsr start zelf een kleine (Caddy). Die regelt het certificaat vanzelf."
+  mkdir -p "$DIR/data/caddy" "$DIR/data/caddy-data"
+  printf '%s {\n    encode gzip\n    reverse_proxy 127.0.0.1:%s\n}\n' "$1" "$2" >"$DIR/data/caddy/Caddyfile"
+  put COMPOSE_PROFILES https
+  open_ports 80 443
+  if ! dc up -d --quiet-pull --force-recreate caddy; then
+    put COMPOSE_PROFILES ""
+    warn "Starting Caddy failed, see the message above." "Caddy starten mislukte, zie de melding hierboven."
+  fi
+}
+
+domain_caddy() {
+  local f=/etc/caddy/Caddyfile bak
+  t "  Found Caddy on this server. Pulsr can add this to $f:" "  Caddy gevonden op deze server. Pulsr kan dit toevoegen aan $f:"
+  printf '\n      %s {\n          reverse_proxy 127.0.0.1:%s\n      }\n\n' "$1" "$2"
+  if ! yes_no "$(t "Add it now?" "Nu toevoegen?")" y; then return; fi
+  bak="$f.pulsr-$(date +%Y%m%d-%H%M%S)"; cp -p "$f" "$bak"
+  sed -i '/^# pulsr begin$/,/^# pulsr end$/d' "$f"
+  printf '\n# pulsr begin\n%s {\n    reverse_proxy 127.0.0.1:%s\n}\n# pulsr end\n' "$1" "$2" >>"$f"
+  if caddy validate --config "$f" --adapter caddyfile >/tmp/pulsr-caddy.log 2>&1 && { systemctl reload caddy 2>/dev/null || caddy reload --config "$f" >/dev/null 2>&1; }; then
+    ok "Added (backup: $bak)." "Toegevoegd (reservekopie: $bak)."
+  else
+    cp -p "$bak" "$f"; tail -3 /tmp/pulsr-caddy.log
+    warn "Caddy did not accept it, so the old file is back. Add the lines yourself." "Caddy accepteerde het niet, dus het oude bestand staat terug. Voeg de regels zelf toe."
+  fi
+  open_ports 80 443
+}
+
+domain_nginx() {
+  local f=/etc/nginx/conf.d/pulsr.conf
+  t "  Found nginx on this server. Pulsr can create $f for you." "  nginx gevonden op deze server. Pulsr kan $f voor je maken."
+  if ! yes_no "$(t "Do that now?" "Nu doen?")" y; then return; fi
+  [ -f "$f" ] && cp -p "$f" "$f.bak"
+  cat >"$f" <<EOF
+server {
+    listen 80;
+    server_name $1;
+    location / {
+        proxy_pass http://127.0.0.1:$2;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}
+EOF
+  if ! nginx -t >/tmp/pulsr-nginx.log 2>&1; then
+    if [ -f "$f.bak" ]; then mv "$f.bak" "$f"; else rm -f "$f"; fi
+    tail -3 /tmp/pulsr-nginx.log; warn "nginx did not accept it; nothing was changed." "nginx accepteerde het niet; er is niets veranderd."; return
+  fi
+  rm -f "$f.bak"
+  systemctl reload-or-restart nginx 2>/dev/null || nginx -s reload 2>/dev/null || nginx || warn "Restart nginx yourself." "Herstart nginx zelf."
+  ok "nginx now forwards $1 to Pulsr." "nginx stuurt $1 nu door naar Pulsr."
+  open_ports 80 443
+  if command -v certbot >/dev/null; then
+    if yes_no "$(t "Request a free certificate with certbot now?" "Nu een gratis certificaat aanvragen met certbot?")" y; then certbot --nginx -d "$1" <&3 || warn "certbot failed." "certbot mislukte."; fi
+  else
+    t "  For https, install certbot and run: sudo certbot --nginx -d $1" "  Installeer voor https certbot en voer uit: sudo certbot --nginx -d $1"
+  fi
+}
+
+domain_npm() {
+  local host; host="$(docker0)"
+  [ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$3")" = host ] && host=127.0.0.1
+  listen_docker "$2"
+  t "  Found Nginx Proxy Manager ($3). Do this in its admin page:" "  Nginx Proxy Manager gevonden ($3). Doe dit op de beheerpagina:"
+  echo
+  t "    1. Hosts → Proxy Hosts → Add Proxy Host" "    1. Hosts → Proxy Hosts → Add Proxy Host"
+  printf '    2. Domain Names: %s\n       Scheme: http   Forward Hostname / IP: %s   Forward Port: %s\n' "$1" "$host" "$2"
+  t "    3. Turn on: Websockets Support" "    3. Zet aan: Websockets Support"
+  t "    4. Tab SSL: Request a new SSL Certificate, turn on Force SSL, Save" "    4. Tabblad SSL: Request a new SSL Certificate, zet Force SSL aan, Save"
+  echo
+  dc up -d
+  [ -n "$YES" ] || ask "$(t "Press Enter when done" "Druk op Enter als je klaar bent")" "" >/dev/null
+}
+
+cmd_domain() {
+  root; installed; need_dashboard
+  if [ "${1:-}" = off ]; then
+    put PULSR_DOMAIN ""; put COMPOSE_PROFILES ""; put PULSR_LISTEN "0.0.0.0:$(get PULSR_PORT)"
+    docker rm -f pulsr-caddy >/dev/null 2>&1 || true
+    dc up -d; ok "Domain disconnected. Address: $(address)" "Domein losgekoppeld. Adres: $(address)"; return
+  fi
+  local d="${1:-}"; [ -n "$d" ] || d="$(ask_domain "$(get PULSR_DOMAIN)")"
+  [[ "$d" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$ ]] || die "That is not a valid domain." "Dat is geen geldig domein."
+  connect_domain "$d"
+  t "  Other servers that still use the old address: run \"sudo pulsr setup --agent --url https://$d --token …\" there." "  Andere servers die nog het oude adres gebruiken: voer daar \"sudo pulsr setup --agent --url https://$d --token …\" uit."
+}
+
+# ---------------------------------------------------------------- update
+cmd_update() {
+  root; installed
+  local to="" g=(git -c safe.directory='*' -C "$DIR")
+  [ "${1:-}" = --to ] && to="$2"
+  if ! "${g[@]}" diff --quiet || ! "${g[@]}" diff --cached --quiet; then die "There are local changes in $DIR, so updating stops here (git status)." "Er zijn lokale wijzigingen in $DIR, dus bijwerken stopt hier (git status)."; fi
+  t "› fetching the latest version" "› nieuwste versie ophalen"
+  "${g[@]}" fetch -q origin
+  if [ -n "$to" ]; then # an agent goes to exactly the version of the dashboard, and only if it is really part of this repository
+    [[ "$to" =~ ^[0-9a-f]{40}$ ]] && "${g[@]}" merge-base --is-ancestor "$to" '@{u}' 2>/dev/null || die "Unknown version $to" "Onbekende versie $to"
+    if "${g[@]}" merge-base --is-ancestor "$to" HEAD && [ "$(get PULSR_COMMIT)" = "$("${g[@]}" rev-parse HEAD)" ]; then ok "Already up to date." "Al bijgewerkt."; return; fi
+  fi
+  [ -n "$to" ] || to='@{u}'
+  local old; old="$("${g[@]}" rev-parse HEAD)"
+  "${g[@]}" merge -q --ff-only "$to"
+  "${g[@]}" log -1 --format='› %h (%s)'
+  exec bash "$DIR/bin/pulsr" _rebuild "$old" # the script itself may just have changed
+}
+
+cmd_rebuild() {
+  root; installed
+  local c; c="$(git -c safe.directory='*' -C "$DIR" rev-parse HEAD)"
+  if ! PULSR_COMMIT="$c" dc build; then
+    # back to the version that is still running, so the update stays visible and can be tried again
+    [ -z "${1:-}" ] || git -c safe.directory='*' -C "$DIR" reset -q --hard "$1"
+    die "Building failed. The current version keeps running; try again later." "Bouwen mislukt. De huidige versie blijft draaien; probeer het later opnieuw."
+  fi
+  put PULSR_COMMIT "$c"
+  dc up -d --remove-orphans
+  docker image prune -f --filter "label=com.docker.compose.project=pulsr" >/dev/null 2>&1 || true
+  ok "Pulsr is up to date." "Pulsr is bijgewerkt."
+  if ! is_agent; then t "  Your other servers follow by themselves within a few minutes." "  Je andere servers volgen vanzelf binnen een paar minuten."; fi
+}
+
+# ---------------------------------------------------------------- the rest
+cmd_add_server() {
+  root; installed; need_dashboard
+  bold "Add a server" "Een server toevoegen"
+  t "  Run this on the other server and answer the questions:" "  Voer dit uit op de andere server en beantwoord de vragen:"
+  printf '\ncurl -fsSL %s | sudo bash -s -- --agent --lang %s --url %s --token %s\n\n' "$(install_url)" "$LANG_" "$(address)" "$(get PULSR_TOKEN)"
+  t "  This command contains a secret key: do not share it." "  In deze opdracht staat een geheime sleutel: deel hem niet."
+  if [ -z "$(get PULSR_DOMAIN)" ]; then warn "Without a domain this only works on the same network, and unencrypted. For a server elsewhere: first run sudo pulsr domain" "Zonder domein werkt dit alleen in hetzelfde netwerk, en onversleuteld. Voor een server ergens anders: voer eerst sudo pulsr domain uit"; fi
+}
+
+cmd_password() {
+  root; installed; need_dashboard
+  local user pw
+  user="$(ask "$(t "Username" "Gebruikersnaam")" admin)"
+  [[ "$user" =~ ^[A-Za-z0-9._-]{2,32}$ ]] || die "Use 2 to 32 letters, digits, dots or hyphens." "Gebruik 2 tot 32 letters, cijfers, punten of streepjes."
+  pw="$(new_password "$(t "New password (at least 10 characters)" "Nieuw wachtwoord (minstens 10 tekens)")" 10 "")"
+  printf '%s\n' "$pw" | tool set-login "$user"
+  ok "Changed. All devices have been logged out." "Gewijzigd. Alle apparaten zijn uitgelogd."
+}
+
+cmd_console() {
+  root; installed
+  case "${1:-}" in
+    on)
+      if ! is_agent; then
+        local pw; pw="$(new_password "$(t "Console password (at least 10 characters)" "Consolewachtwoord (minstens 10 tekens)")" 10 "")"
+        printf '%s\n' "$pw" | tool set-console-password
+      fi
+      put PULSR_CONSOLE 1; dc up -d; ok "The console is on for this server." "De console staat aan voor deze server." ;;
+    off) put PULSR_CONSOLE 0; dc up -d; ok "The console is off for this server." "De console staat uit voor deze server." ;;
+    *) die "Use: pulsr console on|off" "Gebruik: pulsr console on|off" ;;
+  esac
+}
+
+on_off() { # command value
+  root; installed; need_dashboard
+  case "${2:-}" in on | off) ;; *) die "Use: pulsr $1 on|off" "Gebruik: pulsr $1 on|off" ;; esac
+  tool set-auto "$2"; dc restart dashboard
+  ok "Automatic updates: $2" "Automatisch bijwerken: $2"
+}
+
+cmd_lang() {
+  root; installed
+  case "${1:-}" in en | nl) ;; *) die "Use: pulsr language en|nl" "Gebruik: pulsr language en|nl" ;; esac
+  put PULSR_LANG "$1"; LANG_="$1"
+  is_agent || tool set-lang "$1"
+  dc up -d; is_agent || dc restart dashboard
+  ok "Language: English" "Taal: Nederlands"
+}
+
+cmd_status() {
+  root; installed
+  if is_agent; then t "Agent \"$(get PULSR_NAME)\", reports to $(get PULSR_URL)" "Agent \"$(get PULSR_NAME)\", rapporteert aan $(get PULSR_URL)"
+  else t "Dashboard \"$(get PULSR_NAME)\": $(address)" "Dashboard \"$(get PULSR_NAME)\": $(address)"; fi
+  git -c safe.directory='*' -C "$DIR" log -1 --format='%h (%s)'
+  dc ps
+}
+
+cmd_uninstall() {
+  root; installed
+  yes_no "$(t "Remove Pulsr from this server?" "Pulsr van deze server verwijderen?")" n || exit 0
+  docker ps -aq --filter label=pulsr.console | xargs -r docker rm -f >/dev/null
+  dc --profile https down --rmi local
+  sed -i '/^# pulsr begin$/,/^# pulsr end$/d' /etc/caddy/Caddyfile 2>/dev/null && systemctl reload caddy 2>/dev/null || true
+  if [ -f /etc/nginx/conf.d/pulsr.conf ]; then rm -f /etc/nginx/conf.d/pulsr.conf; systemctl reload nginx 2>/dev/null || true; fi
+  rm -f /usr/local/bin/pulsr
+  if yes_no "$(t "Also delete all data and settings ($DIR)?" "Ook alle gegevens en instellingen verwijderen ($DIR)?")" n; then cd /; rm -rf "${DIR:?}"; fi
+  ok "Pulsr has been removed." "Pulsr is verwijderd."
+}
+
+usage() {
+  t "pulsr <command>, on this server
+
+  status              what is running and at which address
+  update              get the latest version (other servers follow by themselves)
+  auto-update on|off  update automatically
+  add-server          show the command to add another server
+  domain [name|off]   connect a domain with https
+  password            choose a new username and password
+  reset-2fa           turn off two-factor authentication (lost phone)
+  console on|off      root console in the browser
+  language en|nl      change the language
+  logs                follow the log
+  restart             restart Pulsr
+  setup               go through the questions again
+  uninstall           remove Pulsr" "pulsr <opdracht>, op deze server
+
+  status              wat er draait en op welk adres
+  update              nieuwste versie ophalen (andere servers volgen vanzelf)
+  auto-update on|off  automatisch bijwerken
+  add-server          de opdracht tonen om nog een server toe te voegen
+  domain [naam|off]   een domein koppelen met https
+  password            een nieuwe gebruikersnaam en wachtwoord kiezen
+  reset-2fa           tweestapsverificatie uitzetten (telefoon kwijt)
+  console on|off      root-console in de browser
+  language en|nl      de taal wijzigen
+  logs                het logboek volgen
+  restart             Pulsr herstarten
+  setup               de vragen opnieuw doorlopen
+  uninstall           Pulsr verwijderen"
+}
+
+main() {
+  if [ -t 0 ]; then exec 3<&0; elif { exec 3</dev/tty; } 2>/dev/null; then :; else exec 3</dev/null; fi
+  if [ -r "$ENV" ]; then LANG_="$(get PULSR_LANG)"; LANG_="${LANG_:-en}"
+  elif [ -f "$ENV" ]; then case "${LC_ALL:-${LANG:-}}" in nl*) LANG_=nl ;; esac; [ "${1:-help}" = help ] || root; fi
+  local c="${1:-help}"; [ $# -gt 0 ] && shift
+  case "$c" in
+    setup) cmd_setup "$@" ;;
+    update) cmd_update "$@" ;;
+    _rebuild) cmd_rebuild "$@" ;;
+    auto-update) on_off auto-update "$@" ;;
+    add-server) cmd_add_server ;;
+    domain) cmd_domain "$@" ;;
+    password) cmd_password ;;
+    reset-2fa) root; installed; need_dashboard; tool reset-2fa ;;
+    console) cmd_console "$@" ;;
+    language) cmd_lang "$@" ;;
+    status) cmd_status ;;
+    logs) installed; dc logs -f --tail 100 ;;
+    restart) root; installed; dc up -d --force-recreate ;;
+    uninstall) cmd_uninstall ;;
+    help | -h | --help) usage ;;
+    *) usage; exit 1 ;;
+  esac
+}
+
+main "$@"
+exit

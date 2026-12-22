@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f151b" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Pulsr">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Pulsr</title>
+<style>
+:root {
+  --bg: #eef1f4; --card: #fff; --card2: #f6f8fa; --ink: #16202a; --mute: #5d6b78; --faint: #8b97a3; --line: #e2e7ec;
+  --ok: #1e8c6e; --warn: #c7870a; --bad: #c93c2c; --cpu: #3256d8; --mem: #0e8a9a; --net: #7a5bd0;
+  --log: #121a22; --logink: #d6dee6; --shadow: 0 1px 2px rgba(16,24,32,.05), 0 4px 16px rgba(16,24,32,.05);
+  --r: 16px; --head: rgba(238,241,244,.82);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f151b; --card: #172029; --card2: #1c2631; --ink: #e8edf2; --mute: #9aa8b5; --faint: #6c7a87; --line: #26323c;
+    --ok: #3cbf98; --warn: #e0a634; --bad: #ef6a5a; --cpu: #6f8eff; --mem: #35b8c8; --net: #a08bf0; --log: #0b1015;
+    --shadow: none; --head: rgba(15,21,27,.82); }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+a { color: inherit; }
+.muted { color: var(--mute); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+
+/* ---------- kop met tabbladen */
+header.topbar { position: sticky; top: 0; z-index: 10; background: var(--head); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
+  border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+.bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand img { width: 26px; height: 26px; border-radius: 7px; }
+.brand b { font-size: 17px; letter-spacing: -0.01em; }
+.live { font-size: 12.5px; color: var(--mute); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: pulse 2s infinite; }
+.live.off i { background: var(--bad); animation: none; }
+.live.off { color: var(--bad); }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.iconbtn { border: 0; background: none; width: 38px; height: 38px; border-radius: 10px; cursor: pointer; display: grid; place-items: center; color: var(--mute); }
+.iconbtn:hover { background: var(--card); color: var(--ink); }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 8px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex-shrink: 0; text-decoration: none; padding: 7px 14px; border-radius: 999px; font-size: 14px; font-weight: 550; color: var(--mute); display: flex; align-items: center; gap: 7px; }
+.tab:hover { color: var(--ink); }
+.tab.on { background: var(--ink); color: var(--bg); }
+.tab .bdg { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #fff; font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
+.tab .bdg.bad { background: var(--bad); }
+.menu { position: absolute; right: 16px; top: calc(48px + env(safe-area-inset-top)); background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.18); padding: 6px; z-index: 15; min-width: 190px; }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+.menu button:hover { background: var(--card2); }
+
+main { padding: 18px 0 calc(48px + env(safe-area-inset-bottom)); }
+.card { background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); }
+.pad { padding: 16px 18px; }
+h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0; }
+.sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 28px 2px 10px; }
+.sec-h small { color: var(--mute); font-size: 13px; }
+.sec-h.fold { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; align-items: center; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 13px 14px; margin: 10px 0 0; }
+.sec-h.fold h2 { font-size: 17px; }
+.sec-h.fold.open { border-radius: var(--r) var(--r) 0 0; box-shadow: none; border-bottom: 1px solid var(--line); }
+.sec-h.fold.open + .card { border-radius: 0 0 var(--r) var(--r); margin-top: 0; }
+#sv-apps .sec-h.fold { margin-top: 22px; }
+.arow[data-fixid] { cursor: pointer; }
+.sec-h.fold h2 { display: flex; align-items: center; gap: 8px; }
+.fchev { display: inline-block; color: var(--mute); font-size: 20px; line-height: 1; transition: transform .15s; width: 12px; }
+.sec-h.fold.open .fchev { transform: rotate(90deg); }
+.warnt { color: var(--warn, #b7791f); font-weight: 600; }
+.subh { font-size: 13px; font-weight: 600; color: var(--mute); padding: 14px 16px 6px; border-top: 1px solid var(--line); }
+.lsbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.lsbar input { flex: 1 1 180px; min-width: 0; }
+.lsbar input, .lsbar select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: var(--card); color: var(--ink); }
+.lsr { overflow-y: auto; }
+.lsum { font-size: 13px; color: var(--mute); margin: 0 2px 8px; }
+.lsh { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 9px 4px; cursor: pointer; color: var(--ink); font: inherit; }
+.lsh .lsc { font-weight: 600; font-size: 13px; }
+.lsh .lst { font-size: 12px; color: var(--mute); justify-self: end; }
+.lsh .lsl { grid-column: 1 / -1; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
+.lsh.err .lsl { color: var(--bad); }
+.lsh mark { background: #ffe58a; color: #000; border-radius: 3px; padding: 0 1px; }
+.gtools { margin-left: auto; display: inline-flex; gap: 4px; }
+.grp-t:has(.gtools) { display: flex; align-items: center; gap: 6px; }
+.gtools button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; width: 32px; height: 28px; font-size: 14px; cursor: pointer; }
+.gtools button:disabled { opacity: .35; }
+.app.editing { flex-direction: column; align-items: stretch; gap: 8px; }
+.app.editing .aline { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.app.editing select { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; background: var(--card); color: var(--ink); }
+.app.hid { opacity: .55; }
+.editnote { font-size: 14px; color: var(--mute); background: var(--card); border-radius: 12px; padding: 10px 12px; margin: 0 0 6px; box-shadow: var(--shadow); }
+.tsrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border-radius: 12px; padding: 10px 12px; margin: 0 0 6px; box-shadow: var(--shadow); cursor: pointer; }
+.tsrow span:first-child { display: flex; flex-direction: column; } .tsrow small { color: var(--mute); font-size: 12.5px; }
+.labrow { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .labrow span { width: 96px; flex: none; font-size: 14px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; } .labrow input { margin: 0; flex: 1; min-width: 0; }
+.sv-head #aedit { margin-left: auto; }
+.chev { color: var(--faint); font-size: 20px; line-height: 1; flex-shrink: 0; }
+.empty { color: var(--mute); font-size: 14px; padding: 14px 18px; }
+.err { color: var(--bad); }
+
+/* ---------- toestand */
+.hero { border-radius: var(--r); padding: 20px 20px 18px; background: color-mix(in srgb, var(--ok) 12%, var(--card)); box-shadow: var(--shadow); }
+.hero.warn { background: color-mix(in srgb, var(--warn) 14%, var(--card)); }
+.hero.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); }
+.hero-t { font-size: clamp(26px, 6vw, 40px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; display: flex; align-items: center; gap: 12px; }
+.hero-t .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+.hero.warn .dot { background: var(--warn); } .hero.bad .dot { background: var(--bad); }
+.hero-s { color: var(--mute); margin-top: 6px; font-size: 14px; }
+.attn { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.attn button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; border: 0; cursor: pointer; background: var(--card); box-shadow: var(--shadow);
+  border-radius: 12px; padding: 12px 14px; }
+.attn button:hover { background: var(--card2); }
+.attn .lv { width: 4px; align-self: stretch; border-radius: 2px; background: var(--warn); flex-shrink: 0; }
+.attn .bad .lv { background: var(--bad); }
+.attn .tx { flex: 1; min-width: 0; }
+.attn b { display: block; font-weight: 600; }
+.attn .tx span { color: var(--mute); font-size: 14px; }
+.attn .srvn { font-style: normal; font-weight: 600; color: var(--ink); }
+.attnmore { margin-top: 6px; border: 0; background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 10px; }
+.fixlbl { font-size: 13px; color: var(--mute); margin-bottom: 6px; }
+.fixcmd { background: #0d1117; color: #e6edf3; border-radius: 10px; padding: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; margin: 0; user-select: all; -webkit-user-select: all; }
+.attn .muted-item { opacity: .6; }
+.mutedline { font-size: 13px; color: var(--mute); margin: 10px 2px 0; }
+.link { border: 0; background: none; padding: 0; color: var(--cpu); cursor: pointer; font-size: inherit; }
+
+.pushban { display: flex; gap: 14px; padding: 16px 18px; margin-top: 12px; }
+.pb-i { font-size: 24px; line-height: 1.2; }
+.pushban .tx { flex: 1; }
+.pushban b { display: block; }
+.pushban span { color: var(--mute); font-size: 14px; }
+.pb-b { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+/* ---------- overview van servers */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.scard { display: block; text-decoration: none; padding: 16px 18px 14px; }
+.scard:hover { background: var(--card2); }
+.sc-h { display: flex; align-items: center; gap: 10px; }
+.sc-h b { font-size: 17px; }
+.sc-h .muted { font-size: 13px; flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0 10px; }
+.mm .l { font-size: 12px; color: var(--mute); display: block; }
+.mm .v { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.mm .v small { font-size: 12px; color: var(--mute); font-weight: 500; }
+.spark { display: block; width: 100%; height: 38px; }
+.sc-f { font-size: 13px; color: var(--mute); margin-top: 8px; }
+.sc-f .bad { color: var(--bad); font-weight: 600; }
+.sitechips { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 16px; text-decoration: none; }
+.sitechips:hover { background: var(--card2); }
+.sitechip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--card2); }
+.sitechip.down { color: var(--bad); font-weight: 600; }
+
+/* ---------- meters */
+.st { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+.st.exited, .st.dead, .st.created, .st.off { background: var(--faint); }
+.st.restarting, .st.unhealthy, .st.bad { background: var(--bad); }
+.st.paused, .st.warn, .st.starting { background: var(--warn); }
+.meters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.meter { padding: 14px 16px 16px; }
+.meter .lbl { font-size: 13px; color: var(--mute); }
+.meter .val { font-size: 32px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; margin: 2px 0; }
+.meter .val small { font-size: 15px; font-weight: 500; color: var(--mute); margin-left: 2px; }
+.meter .det { font-size: 12.5px; color: var(--mute); min-height: 18px; }
+.bar { height: 5px; border-radius: 3px; background: var(--line); margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 3px; background: var(--ok); transition: width .6s ease; }
+.bar i.warn { background: var(--warn); } .bar i.bad { background: var(--bad); }
+.bar i.net { background: var(--net); }
+.sv-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 2px 14px; }
+.sv-head h2 { font-size: 26px; letter-spacing: -0.02em; }
+.offline-note { background: color-mix(in srgb, var(--bad) 12%, var(--card)); color: var(--ink); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+
+/* ---------- grafiek */
+.chartcard { margin-top: 12px; padding: 14px 16px 10px; }
+.chart-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+.legend { display: flex; gap: 14px; font-size: 13px; color: var(--mute); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.seg { display: inline-flex; background: var(--bg); border-radius: 999px; padding: 3px; }
+.seg button { border: 0; background: none; padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; color: var(--mute); }
+.seg.wide { display: flex; width: 100%; } .seg.wide button { flex: 1; padding: 8px 6px; }
+.seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+svg.chart { display: block; width: 100%; height: 180px; touch-action: pan-y; }
+svg.chart text { font-size: 11px; fill: var(--faint); }
+.tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12.5px; padding: 7px 10px; border-radius: 9px; white-space: nowrap; z-index: 30; display: none; line-height: 1.5; }
+
+/* ---------- containers */
+.ctools { display: flex; gap: 8px; padding: 12px 12px 0; }
+.ctools input, .ctools select { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 11px; min-width: 0; font-size: 15px; }
+.ctools input { flex: 1; }
+.ctools select { flex-shrink: 0; }
+.chips { display: flex; gap: 6px; padding: 10px 12px 6px; overflow-x: auto; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex-shrink: 0; border: 1px solid var(--line); background: none; border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: var(--mute); }
+.chip b { font-weight: 650; margin-left: 3px; }
+.chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip.badc b { color: var(--bad); } .chip.badc.on b { color: inherit; }
+.crow { width: 100%; display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center; text-align: left; border: 0; background: none; cursor: pointer;
+  padding: 11px 14px; border-top: 1px solid var(--line); }
+.crow:hover { background: var(--card2); }
+.crow .nm { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crow .sub { font-size: 12.5px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crow .sub.bad { color: var(--bad); }
+.crow .num { text-align: right; font-size: 13.5px; white-space: nowrap; }
+.crow .num small { display: block; font-size: 11.5px; color: var(--faint); }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--card2); color: var(--mute); margin-left: 6px; vertical-align: 1px; font-weight: 500; }
+.morebtn { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 12px; cursor: pointer; color: var(--cpu); font-weight: 550; border-radius: 0 0 var(--r) var(--r); }
+
+/* ---------- sites en back-ups */
+.srow { width: 100%; display: block; text-align: left; border: 0; background: none; cursor: pointer; padding: 13px 16px; border-top: 1px solid var(--line); }
+.srow:first-child { border-top: 0; }
+.srow:hover { background: var(--card2); }
+.sr-top { display: flex; align-items: center; gap: 10px; }
+.sr-top .n { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-top .ms { font-size: 13.5px; color: var(--mute); white-space: nowrap; }
+.sr-top .ms b { color: var(--ink); font-weight: 600; }
+.srow.down .n { color: var(--bad); }
+.strip { display: grid; grid-template-columns: repeat(48, 1fr); gap: 2px; height: 18px; margin: 9px 0 6px; }
+.strip i { border-radius: 2px; background: var(--ok); opacity: .8; }
+.strip i.down { background: var(--bad); opacity: 1; }
+.strip i.none { background: var(--line); opacity: 1; }
+.sr-meta { font-size: 12.5px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-meta .bad { color: var(--bad); font-weight: 600; }
+.bk { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.bk:first-child { border-top: 0; }
+.bk .tx { flex: 1; min-width: 0; }
+.bk .nm { font-weight: 560; }
+.bk .sub { font-size: 12.5px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk .when { text-align: right; font-size: 13.5px; white-space: nowrap; }
+.bk .when.old { color: var(--bad); font-weight: 600; }
+
+/* ---------- paneel (container of site) */
+.sheet-back { position: fixed; inset: 0; background: rgba(10,15,20,.5); z-index: 20; display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease-out; }
+.sheet { background: var(--card); width: 100%; max-width: 980px; height: 92vh; height: 92dvh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column;
+  padding: 0 18px calc(14px + env(safe-area-inset-bottom)); animation: up .25s cubic-bezier(.2,.8,.2,1); }
+.sheet.small { height: auto; max-height: 92dvh; }
+.sheet.small .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 6px; }
+@media (min-width: 900px) { .sheet-back { align-items: center; } .sheet { border-radius: 20px; height: 82vh; padding-bottom: 16px; } .sheet.small { height: auto; } .grab { visibility: hidden; } }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-back { animation: none; } .bar i { transition: none; } .live i { animation: none; } }
+.grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 8px auto 6px; flex-shrink: 0; }
+.sheet-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding-top: 4px; touch-action: none; }
+.sheet-h .t { font-size: 21px; font-weight: 650; display: flex; align-items: center; gap: 10px; word-break: break-word; }
+.sheet-h .s { color: var(--mute); font-size: 13px; margin-top: 2px; word-break: break-all; }
+.x { border: 0; background: var(--card2); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 19px; line-height: 1; flex-shrink: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 14px 0; }
+.fact { background: var(--card2); border-radius: 10px; padding: 8px 11px; min-width: 0; }
+.fact span { display: block; font-size: 11.5px; color: var(--mute); }
+.fact b { font-weight: 600; font-size: 14px; display: block; overflow-wrap: anywhere; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 11px; padding: 10px 16px; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none; }
+.btn:hover { border-color: var(--faint); }
+.btn.pri { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn.danger { color: var(--bad); }
+.btn:disabled { opacity: .5; cursor: default; }
+@media (max-width: 640px) { .acts .btn { flex: 1 1 40%; } }
+.logs { flex: 1; min-height: 160px; overflow: auto; background: var(--log); color: var(--logink); border-radius: 12px; padding: 10px 12px; -webkit-overflow-scrolling: touch;
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.logs .e { color: #ff9b8f; }
+.logs .ts { color: #6f7f8e; }
+.logs mark { background: #e0a634; color: #121a22; border-radius: 2px; }
+.logbar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.logbar input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 11px; font-size: 15px; }
+.toggle { border: 1px solid var(--line); background: none; border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--mute); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.toggle.on { color: var(--ok); border-color: var(--ok); }
+.toggle.on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.logwrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tobottom { position: absolute; right: 12px; bottom: 12px; border: 0; border-radius: 999px; padding: 7px 12px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.3); display: none; }
+.sheet-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.sheet .strip { height: 26px; }
+
+/* ---------- apps, systeem, beveiliging */
+.arow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); cursor: default; }
+.arow:first-child { border-top: 0; }
+.arow[role=button] { cursor: pointer; }
+.arow[role=button]:hover { background: var(--card2); }
+.arow .tx { flex: 1; min-width: 0; }
+.arow .nm { font-weight: 560; }
+.arow .sub { font-size: 12.5px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.sm { padding: 6px 12px; font-size: 13.5px; border-radius: 9px; flex-shrink: 0; }
+.btn.on { border-color: var(--ok); color: var(--ok); }
+.tag.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+.spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--cpu); animation: spin .8s linear infinite; flex-shrink: 0; margin-right: 8px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.grp { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 8px; border-top: 1px solid var(--line); background: var(--card2); }
+.grp b { font-size: 14px; margin-right: 8px; }
+.grp span { font-size: 12.5px; color: var(--mute); }
+.fact.wide { grid-column: 1 / -1; }
+.secbox { background: var(--card2); border-radius: 14px; padding: 14px 16px; margin-top: 14px; }
+.sec-t { display: flex; align-items: center; gap: 10px; }
+.sec-t .muted { margin-left: auto; font-size: 13px; }
+.secbox p { font-size: 14px; margin: 8px 0 12px; }
+.row2 { display: flex; gap: 8px; }
+.row2 input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font-size: 17px; letter-spacing: .1em; }
+.aform { padding: 4px 0 12px; display: grid; gap: 8px; }
+.aform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mute); }
+.aform input { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font-size: 16px; color: var(--ink); }
+.qr { background: #fff; border-radius: 12px; padding: 8px; width: 200px; margin: 6px auto 4px; }
+.qr svg { display: block; width: 100%; height: auto; }
+.secret { font-size: 14px; word-break: break-all; background: var(--card); padding: 4px 8px; border-radius: 6px; user-select: all; }
+.sesrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.sesrow:first-of-type { border-top: 0; }
+.sesrow .tx { flex: 1; min-width: 0; }
+.sesrow .sub { font-size: 12.5px; color: var(--mute); }
+#jlog { min-height: 200px; }
+.login input[hidden] { display: none; }
+
+/* ---------- linkjes, voortgang, timeline, instellingen */
+.crow { grid-template-columns: auto 1fr auto auto auto; }
+.olink { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; text-decoration: none; color: var(--cpu); font-size: 16px; font-weight: 700; }
+.olink:hover { background: var(--card); }
+.olink.none { visibility: hidden; }
+.shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.sc { display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-decoration: none; min-width: 0; }
+.sc:hover { background: var(--card2); }
+.sc .ic.img { background: transparent; object-fit: contain; padding: 2px; }
+.grp-t { font-size: 13px; font-weight: 600; color: var(--mute); margin: 14px 2px 8px; text-transform: uppercase; letter-spacing: .04em; }
+.sc .ic { width: 34px; height: 34px; border-radius: 9px; color: #fff; display: grid; place-items: center; font-weight: 700; flex-shrink: 0; }
+.sc .tx { min-width: 0; }
+.sc b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc small { display: block; font-size: 11.5px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pmini { width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex-shrink: 0; margin-right: 6px; }
+.pmini i { display: block; height: 100%; background: var(--cpu); border-radius: 3px; transition: width .8s ease; }
+.pbig { margin: 2px 0 12px; }
+.pbar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.pbar i { display: block; height: 100%; border-radius: 5px; background: var(--cpu); transition: width .8s ease; }
+.pbar.indet i { animation: indet 1.4s ease-in-out infinite; }
+@keyframes indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+.pinfo { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--mute); margin-top: 6px; }
+.pinfo span:first-child { color: var(--ink); font-weight: 600; }
+.tl .tli { display: flex; gap: 10px; align-items: flex-start; padding: 11px 16px; border-top: 1px solid var(--line); }
+.tl .tli:first-child { border-top: 0; }
+.tli .tt { font-size: 13px; color: var(--mute); width: 42px; flex-shrink: 0; padding-top: 1px; }
+.tli .st { margin-top: 6px; }
+.tli .tx { flex: 1; min-width: 0; }
+.tli .nm { font-weight: 560; }
+.tli .sub { font-size: 12.5px; color: var(--mute); word-break: break-word; }
+.sw { position: relative; display: inline-block; width: 46px; height: 28px; margin-left: auto; }
+.sw input { opacity: 0; width: 0; height: 0; }
+.sw span { position: absolute; inset: 0; background: var(--line); border-radius: 14px; transition: .2s; cursor: pointer; }
+.sw span::before { content: ''; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+.sw input:checked + span { background: var(--ok); }
+.sw input:checked + span::before { transform: translateX(18px); }
+.times label { flex: 1; font-size: 13px; color: var(--mute); display: flex; flex-direction: column; gap: 4px; }
+.times input { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 10px; font-size: 16px; }
+
+/* ---------- apps-pagina, onderbalk, verversen */
+.aq { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 11px 14px; font-size: 16px; margin-bottom: 4px; }
+.appgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.app { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-decoration: none; min-width: 0; }
+.app:hover { background: var(--card2); }
+.app .ic { width: 40px; height: 40px; border-radius: 11px; color: #fff; display: grid; place-items: center; font-weight: 700; flex-shrink: 0; }
+.app .ic.img { background: transparent; object-fit: contain; }
+.app .tx { flex: 1; min-width: 0; }
+.app b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app small { display: block; font-size: 12px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srvswitch { display: none; }
+.bnav { display: none; }
+.ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 60px); width: 34px; height: 34px; border-radius: 50%; background: var(--card); box-shadow: 0 2px 10px rgba(0,0,0,.25);
+  transform: translate(-50%, -60px); z-index: 9; display: grid; place-items: center; pointer-events: none; transition: transform .15s ease; }
+.ptr span { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--cpu); }
+.ptr.ready span { border-color: var(--cpu); }
+.ptr.spin span { animation: spin .8s linear infinite; border-color: var(--line); border-top-color: var(--cpu); }
+body { touch-action: manipulation; }
+@media (max-width: 760px) {
+  .tabs { display: none; }
+  .bar-row { height: 50px; }
+  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .bnav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    background: var(--head); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
+    border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .bn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; color: var(--faint); font-size: 11px; font-weight: 600; padding: 4px 0; }
+  .bn svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .bn.on { color: var(--ink); }
+  .bn.on svg { stroke-width: 2.2; }
+  .bn .bb { position: absolute; top: 0; left: 50%; margin-left: 6px; }
+  .bn .bb .bdg { min-width: 17px; height: 17px; font-size: 11px; border-radius: 9px; background: var(--warn); color: #fff; display: grid; place-items: center; padding: 0 4px; font-weight: 700; }
+  .bn .bb .bdg.bad { background: var(--bad); }
+  .srvswitch { display: flex; background: var(--card); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 14px; box-shadow: var(--shadow); }
+  .srvswitch a { flex: 1; text-align: center; padding: 8px; border-radius: 9px; text-decoration: none; font-weight: 600; color: var(--mute); }
+  .srvswitch a.on { background: var(--ink); color: var(--bg); }
+  .appgrid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .app { gap: 10px; padding: 10px 12px; position: relative; min-height: 56px; }
+  .app .ic { width: 34px; height: 34px; border-radius: 9px; }
+  .app b { font-size: 14px; }
+  .app small { font-size: 11.5px; }
+  .app > .st { position: absolute; top: 8px; right: 8px; width: 7px; height: 7px; }
+  .sv-head h2.dupname { display: none; }
+  .sv-head { align-items: center; margin-bottom: 12px; }
+  .sv-head .muted { font-size: 13px; flex: 1; min-width: 0; }
+  .meters { gap: 8px; }
+  .toast { bottom: calc(90px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- console */
+.conbtn { margin-left: auto; padding: 8px 14px; font-family: inherit; }
+.conbtn span { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: var(--ok); }
+.term-back { position: fixed; left: 0; right: 0; top: 0; height: 100vh; z-index: 50; background: #0b1015; color: #d6dee6; display: flex; flex-direction: column;
+  padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.term-h { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #1f2a33; flex-shrink: 0; }
+.term-h .tt { flex: 1; min-width: 0; }
+.term-h .tt b { display: block; font-size: 15px; color: #e8edf2; }
+.term-h .tt span { font-size: 12px; color: #8b97a3; }
+.tstat { font-size: 12.5px; color: #8b97a3; white-space: nowrap; }
+.tstat.ok { color: #3cbf98; } .tstat.bad { color: #ef6a5a; }
+.term-h .x { background: #1c2631; color: #e8edf2; }
+.term-h .btn { background: #172029; color: #e8edf2; border-color: #26323c; padding: 6px 12px; font-size: 13px; }
+.tbox { flex: 1; min-height: 0; padding: 6px 4px 4px 8px; }
+.tbox .xterm { height: 100%; }
+.keys { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #1f2a33; scrollbar-width: none; flex-shrink: 0; }
+.keys::-webkit-scrollbar { display: none; }
+.keys button { flex-shrink: 0; min-width: 44px; height: 38px; border-radius: 9px; border: 1px solid #26323c; background: #172029; color: #e8edf2; font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 10px; cursor: pointer; touch-action: manipulation; }
+.keys button.on { background: #3cbf98; color: #0b1015; border-color: #3cbf98; }
+@media (pointer: fine) { .keys { display: none !important; } }
+.term-pw { margin: auto; width: min(340px, calc(100% - 40px)); text-align: center; padding-bottom: 10vh; }
+.term-pw .lock { font-size: 30px; margin-bottom: 8px; }
+.term-pw b { font-size: 20px; color: #e8edf2; }
+.term-pw p { color: #8b97a3; font-size: 14px; margin: 6px 0 0; }
+.term-pw input[type=password] { width: 100%; font-size: 17px; padding: 12px 14px; border-radius: 12px; border: 1px solid #26323c; background: #172029; color: #e8edf2; margin: 16px 0 10px; }
+.term-pw .btn { width: 100%; padding: 12px; background: #3cbf98; color: #0b1015; border-color: #3cbf98; }
+.term-pw .err { color: #ef6a5a; min-height: 20px; }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* ---------- inloggen */
+.login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.login form { width: min(340px, 100%); }
+.login img { width: 56px; height: 56px; border-radius: 14px; margin-bottom: 18px; }
+.login h1 { font-size: 34px; letter-spacing: -0.03em; margin: 0 0 4px; }
+.login p { color: var(--mute); margin: 0 0 22px; }
+.login input { width: 100%; font-size: 17px; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+.login button { width: 100%; margin-top: 10px; padding: 13px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 16px; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--cpu); outline-offset: 2px; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 11px 16px; border-radius: 12px; z-index: 60; font-size: 14px; max-width: calc(100% - 32px); }
+
+/* ---------- telefoon */
+@media (max-width: 760px) {
+  .meters { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .meter { padding: 12px 14px 14px; }
+  .meter .val { font-size: 26px; }
+  svg.chart { height: 150px; }
+  .grid { grid-template-columns: 1fr; }
+  .wrap { padding-left: 12px; padding-right: 12px; }
+  .tabs { margin: 0 -12px; padding: 0 12px 8px; }
+  .menu { right: 12px; }
+  .crow { padding: 11px 8px 11px 12px; gap: 8px; grid-template-columns: auto 1fr auto auto; }
+  .crow .num.mem { display: none; }
+  .crow .num.cpu small { display: block; }
+}
+@media (min-width: 761px) { .crow .num.cpu small { display: none; } }
+.arow .when { text-align: right; font-size: 13.5px; white-space: nowrap; }
+#sheet-body .fixcmd + .acts { margin-top: 12px; }
+.steps { margin: 0 0 14px; padding-left: 20px; } .steps li { margin: 4px 0; }
+.login .aform label { text-align: left; }
+.aform .err { margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="tip" id="tip"></div>
+<script>
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const root = $('#root');
+const LANG = '__LANG__', LOCALE = LANG === 'nl' ? 'nl-NL' : 'en-GB';
+const dec = (v) => LANG === 'nl' ? String(v).replace('.', ',') : String(v);
+const LAN = '__lan', WEB = '__web';
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'X-Pulsr': '1', ...(opts.headers || {}) }, credentials: 'same-origin' });
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (j.must_change && path !== '/api/login') { showChange(); throw new Error(j.error); }
+  if (r.status === 401 && path !== '/api/login') { showLogin(); throw new Error('«Please log in first»'); }
+  if (!r.ok || j.ok === false) { const err = new Error(j.error || '«Something went wrong»'); err.data = j; throw err; }
+  return j;
+}
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2800);
+}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('pulsr.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('pulsr.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+// ---------- bijwerken zonder knipperen: alleen wat echt anders is wordt aangepast
+function morph(el, html) {
+  if (el._html === html) return;
+  el._html = html;
+  const t = document.createElement('template');
+  if (el instanceof SVGElement) { t.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${html}</svg>`; patchKids(el, t.content.firstChild); }
+  else { t.innerHTML = html; patchKids(el, t.content); }
+}
+function sameNode(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;
+  if (a.nodeType !== 1) return true;
+  if (a.nodeName === 'IMG' && a.getAttribute('src') !== b.getAttribute('src')) return false;
+  const ka = a.getAttribute('data-key'), kb = b.getAttribute('data-key');
+  return ka === kb;
+}
+function patchKids(a, b) {
+  const an = Array.from(a.childNodes), bn = Array.from(b.childNodes);
+  for (let i = 0; i < bn.length; i++) {
+    const x = an[i], y = bn[i];
+    if (!x) { a.appendChild(y); continue; }
+    if (!sameNode(x, y)) { a.replaceChild(y, x); continue; }
+    if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
+    for (const at of Array.from(x.attributes)) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+    for (const at of Array.from(y.attributes)) if (x.getAttribute(at.name) !== at.value) {
+      if ((x.nodeName === 'INPUT' || x.nodeName === 'TEXTAREA') && at.name === 'value' && document.activeElement === x) continue;
+      x.setAttribute(at.name, at.value);
+    }
+    if (x.nodeName === 'INPUT' || x.nodeName === 'TEXTAREA' || x.nodeName === 'SELECT') continue;
+    patchKids(x, y);
+  }
+  for (let i = an.length - 1; i >= bn.length; i--) a.removeChild(an[i]);
+}
+// plaatjes die niet laden onthouden, zodat ze niet steeds opnieuw geprobeerd worden (en knipperen)
+const badIcons = new Set();
+function iconFail(img) { badIcons.add(img.getAttribute('src')); img.replaceWith(Object.assign(document.createElement('span'), { className: 'ic', textContent: img.dataset.l, style: 'background:' + img.dataset.c })); }
+
+// ---------- opmaak van getallen
+function bytes(n, d = 1) {
+  if (n == null) return '–';
+  const u = ['B', 'kB', 'MB', 'GB', 'TB']; let i = 0;
+  while (Math.abs(n) >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return dec(i === 0 ? Math.round(n) : n.toFixed(n >= 100 ? 0 : d)) + ' ' + u[i];
+}
+const rate = (n) => n == null ? '–' : bytes(n) + '/s';
+const pct = (n) => n == null ? '–' : (n >= 10 ? Math.round(n) : dec(n.toFixed(1)));
+const num = (n, d = 1) => dec(n.toFixed(d));
+function dur(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  if (d) return `${d} ${d === 1 ? '«day»' : '«days»'}${h && d < 7 ? `, ${h} «hr»` : ''}`;
+  if (h) return `${h} «hr»${m ? `, ${m} min` : ''}`;
+  if (m) return `${m} min`;
+  return `${sec} sec`;
+}
+function ago(ts) {
+  if (!ts) return '«never»';
+  const s = Date.now() / 1000 - ts;
+  if (s < 90) return '«just now»';
+  if (s < 3600) return `${Math.round(s / 60)} «min ago»`;
+  const d = new Date(ts * 1000), now = new Date();
+  const time = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  if (diff === 0) return `«today» ${time}`;
+  if (diff === 1) return `«yesterday» ${time}`;
+  if (diff < 7) return `${d.toLocaleDateString(LOCALE, { weekday: 'long' })} ${time}`;
+  return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) + ' ' + time;
+}
+// zelfde regel als op de server: let ook op de vrije ruimte, niet alleen op het percentage
+function diskLevel(d) {
+  if (!d?.size) return '';
+  const pct = 100 * d.used / d.size;
+  return pct >= 98 || (pct >= 95 && d.free < 20e9) ? 'bad' : pct >= 90 && d.free < 100e9 ? 'warn' : '';
+}
+const level = (v, w, b) => v == null ? '' : v >= b ? 'bad' : v >= w ? 'warn' : '';
+const plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+
+function statusNl(st) {
+  return String(st || '').replace(/^Up /, '«active» ').replace(/^Exited \((\d+)\)/, '«stopped ($1)»').replace(/^Restarting.*/, '«keeps restarting|a»').replace(/^Created/, '«created»').replace(/^Paused/, '«paused»')
+    .replace(/Less than a second/, '1 sec').replace(/About an? /, '1 ').replace(/ seconds?/, ' sec').replace(/ minutes?/, ' min').replace(/ hours?/, ' «hr»').replace(/ days?/, ' d').replace(/ weeks?/, ' wk').replace(/ months?/, ' «mo»').replace(/ years?/, ' «yr»')
+    .replace(/ ago/, ' «ago»').replace(' (healthy)', '').replace(' (unhealthy)', ' · «problem»').replace(/\(health: starting\)/, '· «starting»');
+}
+// soort container voor de filters
+function cKind(c) {
+  if (c.state === 'restarting' || c.health === 'unhealthy') return 'bad';
+  if (c.state === 'running') return 'run';
+  if (c.state === 'exited' && /Exited \((?!0\))/.test(c.status)) return 'failed';
+  return 'stop';
+}
+function cDot(c) {
+  if (c.state === 'running') return c.health === 'unhealthy' ? 'unhealthy' : /health: starting/.test(c.status) ? 'starting' : 'running';
+  return c.state;
+}
+const cKey = (server, c) => `c:${server}/${c.name}`;
+
+// ---------- toestand
+const S = {
+  state: null, hist: {}, ranges: store.get('ranges', {}), sort: store.get('sort', 'status'), filter: {}, query: {},
+  showAll: {}, sheet: null, shell: null, showMuted: false, lastOk: 0, failed: false, push: 'unsupported',
+  fold: store.get('fold', {}), viaTs: store.get('viaTs', false), appEdit: false, fixes: {},
+};
+const muted = () => new Set(S.state?.muted || []);
+
+function problems(st) {
+  const out = []; const m = muted();
+  const add = (p) => { p.muted = !!(p.key && m.has(p.key)); out.push(p); };
+  for (const s of st.servers) {
+    const go = { tab: 'srv:' + s.name };
+    if (s.age > 30) { add({ lvl: 'bad', server: s.name, what: s.name, why: `«has not sent any measurements for ${dur(s.age)}»`, go }); continue; }
+    const h = s.host || {};
+    const memP = h.mem_total ? 100 * h.mem_used / h.mem_total : null;
+    for (const d of h.disks || []) { if (d.error) { add({ lvl: 'bad', server: s.name, what: `«Disk ${d.mount} is not working»`, why: d.error, go }); continue; } const lv = diskLevel(d); if (lv) add({ lvl: lv, server: s.name, what: `«Disk ${d.mount} is almost full»`, why: `${Math.round(100 * d.used / d.size)}«% full, ${bytes(d.free)} free»`, key: `disk:${s.name}:${d.mount}`, go }); }
+    if (memP >= 90) add({ lvl: memP >= 97 ? 'bad' : 'warn', server: s.name, what: '«Memory almost full»', why: `${Math.round(memP)}«% in use»`, go });
+    if (h.load && h.load[1] > h.cores * 1.5) add({ lvl: 'warn', server: s.name, what: '«High load»', why: `«average ${num(h.load[1])} on ${h.cores} cores (5 min)»`, go });
+    if (s.docker_error) add({ lvl: 'warn', server: s.name, what: 'Docker', why: s.docker_error, go });
+    if (s.system?.clock && !s.system.clock.synced) add({ lvl: 'warn', server: s.name, what: '«Clock is out of sync»', why: '«the time is not being synchronised; services such as two-factor logins may refuse to work because of it»', key: `clock:${s.name}`, go: { fix: true },
+      fix: 'sudo timedatectl set-ntp true; sudo systemctl enable --now systemd-timesyncd 2>/dev/null || sudo apt install -y systemd-timesyncd; sleep 5; timedatectl',
+      after: '«If it then says» <b>System clock synchronized: yes</b>, «this alert disappears within a few minutes.»' });
+    for (const chk of s.system?.proxy || []) if (chk.ok === false) add({ lvl: 'bad', server: s.name, what: `${chk.name}: «error in the configuration»`, why: chk.error || '«the configuration is not valid»', key: `proxy:${s.name}:${chk.name}`, go: { fix: true },
+      after: '«Fix the file or proxy host mentioned (for Nginx Proxy Manager: in its admin page). The alert disappears after the next check.»' });
+    for (const v of s.system?.services || []) if (v.failed) add({ lvl: 'bad', server: s.name, what: `«Service ${v.name} has failed»`, why: v.what || v.name, key: `svc:${s.name}:${v.name}`, go: { fix: true }, fix: `systemctl status ${v.name} --no-pager; journalctl -u ${v.name} -n 30 --no-pager`, after: '«This shows why the service stopped. Once solved: <code>sudo systemctl restart</code> with the name of the service. The alert disappears after the next check.»' });
+    if (s.system?.reboot) add({ lvl: 'warn', server: s.name, what: '«Restart required»', why: '«the server has to restart after updates»', key: `reboot:${s.name}`, go: { sheet: ['job', s.name, 'reboot'] } });
+    for (const e of s.exposed || []) if (!e.expected) add({ lvl: 'warn', server: s.name, what: `«Port ${e.port} (${e.what}) is reachable from outside»`, why: '«anyone on the internet can reach it»', key: `port:${s.name}:${e.port}`, go: { fix: true },
+      after: '«If this is intended (a game server, for example), tap» <b>«Ignore»</b>«. Otherwise: remove the port from» <code>ports:</code> «in the compose file or bind it to» <code>127.0.0.1:</code>, «and let the app run through your proxy with a login. If the port is open in your router (port forwarding), remove it there.»' });
+    for (const d of s.system?.smart || []) if (d.level && !d.asleep) add({ lvl: d.level, server: s.name, what: `«Disk» ${d.model || d.dev}${d.mounts?.length ? ` (${d.mounts.slice(0, 2).join(', ')})` : ''} ${d.level === 'bad' ? '«is failing»' : '«shows wear»'}`, why: (d.level === 'bad' ? '«make a backup as soon as possible» · ' : '') + (d.issues || []).join(' · '), key: `smart:${s.name}:${d.dev}`, go: { fix: true }, after: d.level === 'bad' ? '«Copy the important files on this disk to another place now, and replace the disk.»' : '«No need to panic yet: keep an eye on it. If the number rises, copy your important files and replace the disk.»' });
+    for (const [mount, days] of Object.entries(s.forecast || {})) if (days < 14) add({ lvl: days < 3 ? 'bad' : 'warn', server: s.name, what: `«Disk ${mount} is filling up»`, why: `«in about ${Math.max(1, Math.round(days))} days at this rate»`, go });
+    for (const c of s.containers || []) {
+      const p = { server: s.name, what: c.name, key: cKey(s.name, c), go: { sheet: ['c', s.name, c.id] } };
+      if (c.state === 'restarting') add({ ...p, lvl: 'bad', why: '«keeps restarting|b»' });
+      else if (c.health === 'unhealthy') add({ ...p, lvl: 'bad', why: '«is running, but reports a problem»' });
+      else if (c.state === 'exited' && /Exited \((?!0\))/.test(c.status) && !/weeks?|months?/.test(c.status)) add({ ...p, lvl: 'warn', why: statusNl(c.status) });
+    }
+    for (const b of s.backups || []) {
+      const p = { server: s.name, what: `«Backup» ${b.name}`, key: `b:${s.name}/${b.name}`, go };
+      if (!b.last) add({ ...p, lvl: 'bad', why: '«no files found»' });
+      else if (Date.now() / 1000 - b.last > b.max_age_h * 3600) add({ ...p, lvl: 'bad', why: `«latest is from» ${ago(b.last)}` });
+    }
+  }
+  const hb = st.heartbeat;
+  if (hb?.set && hb.ok === false) add({ lvl: 'warn', what: '«External monitoring gets no signal»', why: hb.error || '«the address is not reachable»', key: 'heartbeat', go: { sheet: ['set'] } });
+  for (const x of st.sites) {
+    const p = { site: x.url, what: x.name, key: `s:${x.url}`, go: { sheet: ['s', x.url] } };
+    if (x.ts && !x.ok && x.auto && !x.seen) continue;  // zelf gevonden, nog nooit bereikbaar geweest
+    if (x.ts && !x.ok) add({ ...p, lvl: 'bad', why: '«not reachable»' + (x.error ? ` · ${x.error}` : '') });
+    else if (x.cert_days != null && x.cert_days < 14) add({ ...p, lvl: x.cert_days < 5 ? 'bad' : 'warn', why: `«certificate expires in» ${plural(x.cert_days, '«day»', '«days»')}` });
+  }
+  return out;
+}
+
+// ---------- tabbladen (in de adresbalk, zodat terug werkt)
+function tabFromHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('server/')) return 'srv:' + h.slice(7);
+  if (h === 'sites') return 'sites';
+  if (h === 'timeline') return 'timeline';
+  if (h === 'apps') return 'apps';
+  return 'overview';
+}
+function hashFor(tab) { return tab === 'overview' ? '#' : tab === 'sites' ? '#sites' : tab === 'timeline' ? '#timeline' : tab === 'apps' ? '#apps' : '#server/' + encodeURIComponent(tab.slice(4)); }
+function currentTab() {
+  const t = tabFromHash();
+  if (t.startsWith('srv:') && S.state && !S.state.servers.some((s) => s.name === t.slice(4))) return 'overview';
+  return t;
+}
+window.addEventListener('hashchange', () => {
+  S.shell = null; closeSheet(true); window.scrollTo(0, 0);
+  store.set('lastHash', location.hash);
+  const t = tabFromHash(); if (t.startsWith('srv:')) store.set('lastServer', t.slice(4));
+  render();
+});
+// vanaf het beginscherm openen: terug naar de pagina van de vorige keer
+if (!location.hash && store.get('lastHash', '')) history.replaceState(null, '', store.get('lastHash', ''));
+
+function shell() {
+  if ($('#app')) return;
+  root.innerHTML = `
+    <header class="topbar"><div class="wrap">
+      <div class="bar-row">
+        <div class="brand"><img src="/favicon.svg" alt=""><b>Pulsr</b><span class="live" id="live"><i></i><span>«loading…»</span></span></div>
+        <button class="iconbtn" id="menubtn" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="4" cy="10" r="1.8" fill="currentColor"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/><circle cx="16" cy="10" r="1.8" fill="currentColor"/></svg></button>
+      </div>
+      <nav class="tabs" id="tabs"></nav>
+    </div></header>
+    <main class="wrap" id="app"></main>
+    <nav class="bnav" id="bnav"></nav>
+    <div class="ptr" id="ptr"><span></span></div>`;
+  $('#menubtn').onclick = (e) => { e.stopPropagation(); toggleMenu(); };
+}
+function toggleMenu() {
+  const old = $('.menu'); if (old) { old.remove(); return; }
+  const m = document.createElement('div'); m.className = 'menu';
+  const pushLabel = { on: '«Turn off notifications on this device»', off: '«Turn on notifications»', install: '«Turn on notifications»', denied: '«Notifications are blocked in your settings»', unsupported: '', insecure: '' }[S.push];
+  m.innerHTML = `${pushLabel ? `<button data-m="push">${pushLabel}</button>` : ''}${S.push === 'on' ? '<button data-m="pushtest">«Send test notification»</button>' : ''}<button data-m="add">«Add server»</button>${S.install ? '<button data-m="install">«Install as app»</button>' : ''}<button data-m="set">«Settings and notifications»</button><button data-m="sec">«Security and devices»</button><button data-m="refresh">«Refresh now»</button><button data-m="muted">${S.showMuted ? '«Hide ignored alerts»' : '«Show ignored alerts»'}</button><button data-m="logout">«Log out»</button>`;
+  m.onclick = async (e) => {
+    const k = e.target.dataset.m; m.remove();
+    if (k === 'push') S.push === 'on' ? pushOff() : pushOn();
+    if (k === 'pushtest') pushTest();
+    if (k === 'add') openSheet('add');
+    if (k === 'install') installApp();
+    if (k === 'sec') openSheet('sec');
+    if (k === 'set') openSheet('set');
+    if (k === 'refresh') { refresh(); S.state?.servers.forEach((s) => loadHistory(s.name)); toast('«Refreshed»'); }
+    if (k === 'muted') { S.showMuted = !S.showMuted; S.shell = null; render(); }
+    if (k === 'logout') { await api('/api/logout', { method: 'POST' }).catch(() => {}); showLogin(); }
+  };
+  $('header.topbar').appendChild(m);
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) $('.menu')?.remove(); });
+
+function renderTabs(pr) {
+  const st = S.state, cur = currentTab();
+  const badge = (list) => {
+    const l = list.filter((p) => !p.muted); if (!l.length) return '';
+    return `<span class="bdg ${l.some((p) => p.lvl === 'bad') ? 'bad' : ''}">${l.length}</span>`;
+  };
+  const tabs = [
+    ['overview', '«Overview»', ''],
+    ['apps', 'Apps', ''],
+    ...st.servers.map((s) => ['srv:' + s.name, sn(s.name), badge(pr.filter((p) => p.server === s.name))]),
+    ['sites', 'Sites', badge(pr.filter((p) => p.site))],
+    ['timeline', '«Timeline»', ''],
+  ];
+  const html = tabs.map(([id, label, b]) => `<a class="tab ${id === cur ? 'on' : ''}" href="${hashFor(id)}">${label}${b}</a>`).join('');
+  const el = $('#tabs');
+  morph(el, html);
+  // onderbalk op de telefoon: Overzicht, Apps, Servers, Sites, Tijdlijn
+  const last = st.servers.find((x) => x.name === store.get('lastServer', '')) || st.servers[0];
+  const srvBadge = badge(pr.filter((p) => p.server));
+  const ic = {
+    overview: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+    apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+    srv: '<rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
+    sites: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z"/>',
+    timeline: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  };
+  const items = [['overview', '«Overview»', '#', ''], ['apps', 'Apps', '#apps', ''], ['srv', 'Servers', last ? hashFor('srv:' + last.name) : '#', srvBadge],
+    ['sites', 'Sites', '#sites', badge(pr.filter((p) => p.site))], ['timeline', '«Timeline»', '#timeline', '']];
+  const on = (id) => id === 'srv' ? cur.startsWith('srv:') : id === cur;
+  const bhtml = items.map(([id, label, href, b]) => `<a class="bn ${on(id) ? 'on' : ''}" href="${href}"><svg viewBox="0 0 24 24">${ic[id]}</svg>${b ? `<span class="bb">${b}</span>` : ''}<span>${label}</span></a>`).join('');
+  const bn = $('#bnav');
+  if (bn) morph(bn, bhtml);
+}
+
+function updateLive() {
+  const el = $('#live'); if (!el) return;
+  const off = S.failed || (S.lastOk && Date.now() - S.lastOk > 20000);
+  el.classList.toggle('off', !!off);
+  const s = Math.round((Date.now() - S.lastOk) / 1000);
+  el.querySelector('span').textContent = off ? '«no connection»' : !S.lastOk ? (S.stale ? '«updating…|a»' : '«loading…»') : S.live && s < 15 ? 'live' : s < 3 ? 'live' : `${s} «s ago»`;
+}
+setInterval(updateLive, 1000);
+
+function render() {
+  const st = S.state; if (!st) return;
+  shell();
+  const pr = problems(st);
+  setBadge(pr.filter((p) => !p.muted).length);
+  renderTabs(pr);
+  const t = currentTab();
+  if (t === 'overview') renderOverview(pr);
+  else if (t === 'sites') renderSites(pr);
+  else if (t === 'timeline') renderTimeline();
+  else if (t === 'apps') renderApps();
+  else renderServer(t.slice(4), pr);
+  updateLive();
+}
+
+// ---------- meldingen
+function attnHtml(pr, withServer) {
+  const all = problems(S.state);
+  const vis = pr.filter((p) => !p.muted || S.showMuted).sort((a, b) => (a.lvl === 'bad' ? 0 : 1) - (b.lvl === 'bad' ? 0 : 1));
+  const nMuted = pr.filter((p) => p.muted).length;
+  const MAX = 3, more = vis.length - MAX;
+  const shown = more > 1 && !S.attnAll ? vis.slice(0, MAX) : vis;
+  const idx = (p) => all.findIndex((q) => q.what === p.what && q.server === p.server && q.site === p.site);
+  return `${shown.length ? `<ul class="attn">${shown.map((p) => `<li class="${p.lvl} ${p.muted ? 'muted-item' : ''}"><button data-pr="${idx(p)}"><span class="lv"></span><span class="tx"><b>${esc(p.what)}${p.muted ? '<span class="tag">«ignored»</span>' : ''}</b><span>${withServer && p.server && S.state.servers.length > 1 ? `<i class="srvn">${sn(p.server)}</i> · ` : ''}${esc(p.why)}</span></span><span class="chev">›</span></button></li>`).join('')}</ul>` : ''}
+    ${more > 1 ? `<button class="morebtn attnmore" data-attnmore>${S.attnAll ? '«Show less»' : `«Show ${more} more»`}</button>` : ''}
+    ${nMuted && !S.showMuted ? `<div class="mutedline">${plural(nMuted, '«alert»', '«alerts»')} «ignored» · <button class="link" data-showmuted>«show»</button></div>` : ''}`;
+}
+
+// ---------- overview
+function renderOverview(pr) {
+  const st = S.state;
+  const open = pr.filter((p) => !p.muted);
+  const bad = open.some((p) => p.lvl === 'bad');
+  const nRun = st.servers.reduce((a, s) => a + (s.containers || []).filter((c) => c.state === 'running').length, 0);
+  const sitesUp = st.sites.filter((x) => !x.ts || x.ok).length;
+  const verdict = open.length ? `${open.length} ${open.length === 1 ? '«thing needs»' : '«things need»'} «attention»` : '«Everything is running»';
+  setHtml('#app', `
+    <div class="hero ${open.length ? (bad ? 'bad' : 'warn') : ''}">
+      <div class="hero-t"><span class="dot"></span>${verdict}</div>
+      <div class="hero-s">${plural(st.servers.length, 'server', '«servers»')} · ${nRun} «containers running»${st.sites.length ? ` · ${sitesUp} «of ${st.sites.length} sites reachable»` : ''}</div>
+    </div>
+    ${attnHtml(pr, true)}
+    ${updateBanner()}
+    ${pushBanner()}
+    ${shortcutsHtml()}
+    <div class="sec-h"><h2>Servers</h2></div>
+    <div class="grid">${st.servers.map(serverCard).join('')}</div>
+    ${st.sites.length ? `<div class="sec-h"><h2>Sites</h2><small>${sitesUp} «of ${st.sites.length} reachable»</small></div>
+    <a class="card sitechips" href="#sites">${st.sites.map((x) => {
+      const down = x.ts && !x.ok;
+      return `<span class="sitechip ${down ? 'down' : ''}"><span class="st ${down ? 'bad' : x.ts ? '' : 'off'}"></span>${esc(x.name)}</span>`;
+    }).join('')}</a>` : ''}
+    ${backupsOverview()}`);
+}
+
+function serverCard(s) {
+  const h = s.host || {};
+  const off = s.age > 30;
+  const memP = h.mem_total ? 100 * h.mem_used / h.mem_total : null;
+  const d = (h.disks || []).find((x) => x.mount === '/');
+  const diskP = d?.size ? 100 * d.used / d.size : null;
+  const cs = s.containers || [];
+  const nRun = cs.filter((c) => c.state === 'running').length;
+  const nBad = cs.filter((c) => cKind(c) === 'bad' && !muted().has(cKey(s.name, c))).length;
+  const mm = (l, v, unit, p, w, b, cls) => `<div class="mm"><span class="l">${l}</span><span class="v">${v}<small>${unit}</small></span><div class="bar"><i class="${cls || level(p, w, b)}" style="width:${Math.min(100, p || 0)}%"></i></div></div>`;
+  const netP = h.rx != null ? Math.min(100, 100 * Math.log10(1 + h.rx / 1000) / 5) : 0;
+  return `<a class="card scard" href="${hashFor('srv:' + s.name)}">
+    <div class="sc-h"><span class="st ${off ? 'bad' : ''}"></span><b>${sn(s.name)}</b><span class="muted">${off ? `«offline for» ${dur(s.age)}` : h.uptime ? `«up» ${dur(h.uptime)}` : ''}</span><span class="chev">›</span></div>
+    <div class="mm4">
+      ${mm('Processor', pct(h.cpu), '%', h.cpu, 70, 90)}
+      ${mm('«Memory»', pct(memP), '%', memP, 80, 92)}
+      ${mm('«Disk»', pct(diskP), '%', diskP, 80, 92)}
+      ${mm('«Network»', rate(h.rx).replace(/ ?\/s$/, '').replace(' ', ''), '', netP, 0, 0, '«just now»')}
+    </div>
+    <svg class="spark" viewBox="0 0 300 38" preserveAspectRatio="none">${sparkline(s.name)}</svg>
+    <div class="sc-f">${s.docker_error ? `<span class="bad">Docker: ${esc(s.docker_error)}</span>` : `${nRun} «of ${cs.length} containers running»`}${nBad ? ` · <span class="bad">${plural(nBad, '«problem»', '«problems»')}</span>` : ''}${S.hist[s.name]?.points?.length ? ` · processor ${{ '1h': '«last hour»', '24h': '«last 24 hours»', '7d': '«last 7 days»' }[S.ranges[s.name] || '24h']}` : ''}</div>
+  </a>`;
+}
+function sparkline(name) {
+  const hd = S.hist[name]; if (!hd || !hd.points.length) return '';
+  const W = 300, H = 38;
+  const x = (t) => (t - hd.from) / (hd.to - hd.from) * W;
+  const y = (v) => 2 + (1 - Math.min(100, v) / 100) * (H - 4);
+  let d = '', prev = null, first = null, last = null;
+  for (const p of hd.points) {
+    if (p[1] == null) { prev = null; continue; }
+    const gap = prev && p[0] - prev > hd.bucket * 3;
+    d += `${!prev || gap ? 'M' : 'L'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
+    if (first == null) first = x(p[0]); last = x(p[0]);
+    prev = p[0];
+  }
+  return `<path d="${d}" fill="none" stroke="var(--cpu)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+}
+function backupsOverview() {
+  const rows = [];
+  for (const s of S.state.servers) for (const b of s.backups || []) rows.push(backupRow(b, S.state.servers.length > 1 ? s.name : ''));
+  return rows.length ? `<div class="sec-h"><h2>«Backups»</h2></div><div class="card">${rows.join('')}</div>` : '';
+}
+function backupRow(b, server) {
+  const old = !b.last || Date.now() / 1000 - b.last > b.max_age_h * 3600;
+  return `<div class="bk"><span class="st ${old ? 'bad' : ''}"></span><div class="tx"><div class="nm">${esc(b.name)}${server ? ` <span class="tag">${esc(server)}</span>` : ''}</div>
+    <div class="sub">${b.count ? `${plural(b.count, '«file»', '«files»')} · ${bytes(b.total)}` : esc(b.path)}</div></div>
+    <div class="when ${old ? 'old' : ''}">${b.last ? ago(b.last) : '«nothing found»'}</div></div>`;
+}
+
+// ---------- één server
+function renderServer(name, pr) {
+  const s = S.state.servers.find((x) => x.name === name); if (!s) return;
+  const app = $('#app');
+  if (S.shell !== 'srv:' + name) {
+    S.shell = 'srv:' + name;
+    const range = S.ranges[name] || '24h';
+    app._html = null; app.innerHTML = `
+      ${S.state.servers.length > 1 ? `<div class="srvswitch">${S.state.servers.map((x) => `<a class="${x.name === name ? 'on' : ''}" href="${hashFor('srv:' + x.name)}">${sn(x.name)}</a>`).join('')}</div>` : ''}
+      <div id="sv-attn"></div>
+      <div class="sv-head" id="sv-head"></div>
+      <div id="sv-off"></div>
+      <div class="meters" id="sv-meters"></div>
+      <div class="card chartcard">
+        <div class="chart-h">
+          <div class="legend"><span><i style="background:var(--cpu)"></i>Processor</span><span><i style="background:var(--mem)"></i>«Memory»</span><span><i style="background:var(--net)"></i>«Network in»</span></div>
+          <div class="seg">${['1h', '24h', '7d'].map((r) => `<button data-range="${r}" class="${r === range ? 'on' : ''}">${{ '1h': '«1 hour»', '24h': '«24 hours»', '7d': '«7 days»' }[r]}</button>`).join('')}</div>
+        </div>
+        <svg class="chart" id="chart" preserveAspectRatio="none"></svg>
+      </div>
+      <div id="sv-apps"></div>
+      <div id="sv-sys"></div>
+      <div class="sec-h"><h2>Containers</h2><small><span id="sv-ccount"></span> · <button class="link" data-lsearch="${esc(name)}">«search logs»</button></small></div>
+      <div class="card">
+        <div class="ctools">
+          <input type="search" id="cq" placeholder="«Search by name or project»" value="${esc(S.query[name] || '')}" autocomplete="off" enterkeyhint="search">
+          <select id="csort" aria-label="«Sort»">${[['status', '«Sort: status»'], ['project', '«Sort: project»'], ['name', '«Sort: name»'], ['cpu', '«Sort: processor»'], ['mem', '«Sort: memory»']].map(([v, l]) => `<option value="${v}" ${S.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        </div>
+        <div class="chips" id="cchips"></div>
+        <div id="clist"></div>
+      </div>
+      <div id="sv-extra"></div>`;
+    $('#cq').oninput = (e) => { S.query[name] = e.target.value; fillContainers(s.name); };
+    $('#csort').onchange = (e) => { S.sort = e.target.value; store.set('sort', S.sort); fillContainers(s.name); };
+  }
+  const h = s.host || {};
+  const off = s.age > 30;
+  const attn = attnHtml(pr.filter((p) => p.server === name)).trim();
+  morph($('#sv-attn'), attn ? `<div style="margin-bottom:16px">${attn}</div>` : '');
+  const conBtn = s.console && S.state.console_ready && !off ? `<button class="btn conbtn" data-console="${esc(s.name)}"><span aria-hidden="true">›_</span> Console</button>` : '';
+  const head = `<h2 class="${S.state.servers.length > 1 ? 'dupname' : ''}">${sn(s.name)}</h2><span class="muted">${esc(h.os || '')}${h.uptime ? ` · «up» ${dur(h.uptime)}` : ''}${h.cores ? ` · ${h.cores} «cores»` : ''}</span>${conBtn}`;
+  setHtml('#sv-head', head);
+  morph($('#sv-off'), off ? `<div class="offline-note"><b>«No more measurements.»</b> «The last one arrived ${dur(s.age)} ago. Is the server or the agent down?»</div>` : '');
+  const memP = h.mem_total ? 100 * h.mem_used / h.mem_total : null;
+  const d = (h.disks || []).find((x) => x.mount === '/');
+  const diskP = d?.size ? 100 * d.used / d.size : null;
+  const meter = (lbl, val, unit, det, p, w, b, cls) => `<div class="card meter"><div class="lbl">${lbl}</div><div class="val">${val}<small>${unit}</small></div><div class="det">${det}</div><div class="bar"><i class="${cls || level(p, w, b)}" style="width:${Math.min(100, p || 0)}%"></i></div></div>`;
+  const netP = h.rx != null ? Math.min(100, 100 * Math.log10(1 + h.rx / 1000) / 5) : 0;
+  morph($('#sv-meters'), `
+    ${meter('Processor', pct(h.cpu), '%', h.load ? `«load» ${h.load.map((x) => num(x, 2)).join(' · ')}` : '', h.cpu, 70, 90)}
+    ${meter('«Memory»', pct(memP), '%', `${bytes(h.mem_used)} «of» ${bytes(h.mem_total)}${h.swap_used > 50e6 ? ` · swap ${bytes(h.swap_used)}` : ''}`, memP, 80, 92)}
+    ${meter('«Disk»', pct(diskP), '%', d ? `${bytes(d.free)} «free of» ${bytes(d.size)}${fcText(s, '/')}` : '', diskP, 80, 92)}
+    ${meter('«Network in»', rate(h.rx).replace(/\/s$/, ''), '/s', `«off» ${rate(h.tx)}`, netP, 0, 0, '«just now»')}`);
+  setHtml('#sv-apps', appsHtml(s));
+  setHtml('#sv-sys', systemHtml(s) + securityHtml(s));
+  fillContainers(name);
+  const extraDisks = (h.disks || []).filter((x) => x.mount !== '/');
+  morph($('#sv-extra'), `
+    ${extraDisks.length ? `<div class="sec-h"><h2>«Disks»</h2></div><div class="card">${extraDisks.map((x) => {
+      if (x.error) return `<div class="bk"><span class="st bad"></span><div class="tx"><div class="nm">${esc(x.mount)}</div><div class="sub err">${esc(x.error)}</div></div><div class="when old">«not working»</div></div>`;
+      const p = 100 * x.used / x.size;
+      return `<div class="bk"><span class="st ${diskLevel(x)}"></span><div class="tx"><div class="nm">${esc(x.mount)}</div><div class="bar"><i class="${diskLevel(x)}" style="width:${p}%"></i></div>${fcText(s, x.mount) ? `<div class="sub">${fcText(s, x.mount).slice(3)}</div>` : ''}</div><div class="when">${Math.round(p)}%<div class="muted" style="font-size:12px">${bytes(x.free)} «free»</div></div></div>`;
+    }).join('')}</div>` : ''}
+    ${procHtml(s)}
+    ${smartHtml(s)}
+    ${(s.backups || []).length ? `<div class="sec-h"><h2>«Backups»</h2></div><div class="card">${s.backups.map((b) => backupRow(b, '')).join('')}</div>` : ''}`);
+  drawChart(name);
+}
+
+function procHtml(s) {
+  const ps = s.host?.procs || [], sv = s.system?.services || [];
+  const failed = sv.filter((x) => x.failed), run = sv.filter((x) => !x.failed);
+  if (!ps.length && !sv.length) return '';
+  const rows = failed.map((x) => `<div class="arow"><span class="st bad"></span><div class="tx"><div class="nm">${esc(x.name)}</div><div class="sub">«failed» · ${esc(x.what)}</div></div></div>`)
+    .concat(ps.map((p) => `<div class="arow"><span class="st off"></span><div class="tx"><div class="nm">${esc(p.name)}${p.n > 1 ? ` <span class="muted">${p.n}×</span>` : ''}</div></div><div class="when">${pct(p.cpu)}%<div class="muted" style="font-size:12px">${bytes(p.mem, 0)}</div></div></div>`)).join('')
+    + (run.length ? `<div class="subh">«Services» <span class="muted">· ${run.length} «active»</span></div><div class="sitechips" style="padding:0 16px 14px">${run.map((x) => `<span class="sitechip" title="${esc(x.what)}"><span class="st"></span>${esc(x.name)}</span>`).join('')}</div>` : '');
+  return fold('proc', '«Processes and services»', failed.length ? `<b class="warnt">${failed.length} «failed»</b>` : ps.length ? `«largest»: ${esc(ps[0].name)} ${bytes(ps[0].mem, 0)}` : `${run.length}`, rows);
+}
+function smartHtml(s) {
+  const ds = s.system?.smart; if (!ds?.length) return '';
+  const yrs = (h) => h == null ? '' : h < 24 * 60 ? `${Math.round(h / 24)} «days on»` : `${num(h / 24 / 365, 1)} «years on»`;
+  const rows = ds.map((d) => {
+    const st = d.asleep && !d.ts ? 'off' : d.level || '';
+    const sub = d.asleep && !d.ts ? '«asleep, will be checked when it wakes up»'
+      : [d.issues?.length ? d.issues.join(' · ') : '«healthy»', d.temp != null ? `${d.temp} °C` : '', yrs(d.hours), d.wear != null && !d.issues?.length ? `${d.wear}«% worn»` : '', d.asleep ? '«asleep now»' : ''].filter(Boolean).join(' · ');
+    return `<div class="bk"><span class="st ${st}"></span><div class="tx"><div class="nm">${esc(d.model || d.dev)}</div><div class="sub">${esc(d.dev)}${d.mounts?.length ? ` · ${esc(d.mounts.join(', '))}` : ''}${d.size ? ` · ${bytes(d.size)}` : ''}</div><div class="sub ${d.level === 'bad' ? 'err' : ''}">${esc(sub)}</div></div></div>`;
+  }).join('');
+  const last = Math.max(0, ...ds.map((d) => d.ts || 0));
+  return `<div class="sec-h"><h2>«Disk health»</h2><small>${last ? `«checked» ${ago(last)} · ` : ''}<button class="link" data-smart="${esc(s.name)}">«now»</button></small></div><div class="card">${rows}</div>`;
+}
+function fillContainers(name) {
+  const s = S.state.servers.find((x) => x.name === name); if (!s || !$('#clist')) return;
+  const all = s.containers || [];
+  const m = muted();
+  const counts = { all: all.length, run: 0, stop: 0, bad: 0 };
+  for (const c of all) { const k = cKind(c); if (k === 'run') counts.run++; else if (k === 'bad') { counts.bad++; counts.run++; } else counts.stop++; if (k === 'failed') counts.bad++; }
+  let f = S.filter[name] || 'all';
+  if (f === 'bad' && !counts.bad) f = S.filter[name] = 'all';
+  morph($('#cchips'), [['all', '«All»'], ['run', '«Running»'], ['stop', '«Stopped»'], ['bad', '«Problems»']]
+    .filter(([k]) => k !== 'bad' || counts.bad)
+    .map(([k, l]) => `<button class="chip ${k === f ? 'on' : ''} ${k === 'bad' ? 'badc' : ''}" data-chip="${k}">${l}<b>${counts[k]}</b></button>`).join(''));
+  $('#sv-ccount').textContent = s.docker_error ? s.docker_error : `${counts.run} «of ${counts.all} running»`;
+  const q = (S.query[name] || '').trim().toLowerCase();
+  let list = all.filter((c) => {
+    const k = cKind(c);
+    if (f === 'run' && !(k === 'run' || k === 'bad')) return false;
+    if (f === 'stop' && !(k === 'stop' || k === 'failed')) return false;
+    if (f === 'bad' && !(k === 'bad' || k === 'failed')) return false;
+    return !q || c.name.toLowerCase().includes(q) || (c.project || '').toLowerCase().includes(q) || (c.image || '').toLowerCase().includes(q);
+  });
+  const rank = (c) => ({ bad: 0, failed: 1, run: 2, stop: 3 }[cKind(c)]);
+  const by = S.sort;
+  list.sort((a, b) => {
+    if (by === 'name') return a.name.localeCompare(b.name);
+    if (by === 'cpu' || by === 'mem') return (b[by] ?? -1) - (a[by] ?? -1) || a.name.localeCompare(b.name);
+    return rank(a) - rank(b) || a.name.localeCompare(b.name);
+  });
+  if (by === 'project') {
+    const groups = {};
+    for (const c of list) (groups[c.project || ''] ||= []).push(c);
+    const keys = Object.keys(groups).sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+    list.sort((a, b) => keys.indexOf(a.project || '') - keys.indexOf(b.project || '') || rank(a) - rank(b) || a.name.localeCompare(b.name));
+  }
+  const limit = 15, showAll = S.showAll[name] || q || by === 'project';
+  const shown = showAll ? list : list.slice(0, limit);
+  let lastGroup = null;
+  morph($('#clist'), list.length ? shown.map((c) => {
+    let head = '';
+    if (by === 'project' && (c.project || '') !== lastGroup) {
+      lastGroup = c.project || '';
+      const g = all.filter((x) => (x.project || '') === lastGroup);
+      const run = g.filter((x) => x.state === 'running').length;
+      head = `<div class="grp"><div><b>${esc(lastGroup || '«No project»')}</b><span>${run} «of ${g.length} running»</span></div>${lastGroup && run && s.actions !== false ? `<button class="btn sm" data-rproj="${esc(lastGroup)}">«↻ Restart»</button>` : ''}</div>`;
+    }
+    return head + crow(c);
+  }).join('') + (list.length > limit && !showAll ? `<button class="morebtn" data-more="${esc(name)}">«Show all ${list.length}»</button>` : (list.length > limit && S.showAll[name] && !q && by !== 'project' ? `<button class="morebtn" data-more="${esc(name)}">«Show less»</button>` : ''))
+    : `<div class="empty">${all.length ? '«No containers match this.»' : '«No containers found.»'}</div>`);
+  function crow(c) {
+    const k = cKind(c);
+    const isMuted = m.has(cKey(name, c));
+    const sub = [c.project && !c.name.startsWith(c.project) ? c.project : '', statusNl(c.status)].filter(Boolean).join(' · ');
+    const link = c.url || c.lan_url;
+    return `<div class="crow" role="button" tabindex="0" data-sheet="c" data-s="${esc(name)}" data-c="${esc(c.id)}">
+      <span class="st ${cDot(c)}"></span>
+      <span style="min-width:0"><div class="nm">${esc(c.name)}${isMuted ? '<span class="tag">«ignored»</span>' : ''}</div><div class="sub ${k === 'bad' || k === 'failed' ? 'bad' : ''}">${esc(sub)}</div></span>
+      <span class="num cpu">${c.cpu == null ? '<span class="muted">–</span>' : pct(c.cpu) + '%'}<small>${c.mem == null ? '' : bytes(c.mem, 0)}</small></span>
+      <span class="num mem">${c.mem == null ? '<span class="muted">–</span>' : bytes(c.mem, 0)}</span>
+      ${link ? `<a class="olink" href="${esc(link)}" target="_blank" rel="noopener" title="${esc(link)}" aria-label="${esc(c.name)} «open»">↗</a>` : '<span class="olink none"></span>'}
+    </div>`;
+  }
+}
+
+// ---------- apps en systeem
+function setHtml(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (el) morph(el, html); }
+function fcText(s, mount) {
+  const d = (s.forecast || {})[mount];
+  if (d == null || d > 180) return '';
+  return ` · «full in» ${d < 1 ? '«less than a day»' : d < 2 ? '«~1 day»' : `«~${Math.round(d)} days»`}`;
+}
+const lastJob = (s, kind, target) => [...(s.jobs || [])].reverse().find((j) => j.kind === kind && (target == null || j.target === target));
+const isSelf = (a) => a.project === 'pulsr';
+function fold(id, title, small, body, def = false) {
+  const open = S.fold[id] ?? def;
+  return `<div class="sec-h fold ${open ? 'open' : ''}" role="button" tabindex="0" data-fold="${id}" aria-expanded="${open}"><h2><span class="fchev" aria-hidden="true">›</span>${title}</h2><small>${small}</small></div>${open ? `<div class="card">${body}</div>` : ''}`;
+}
+function appsHtml(s) {
+  const apps = s.apps || []; if (!apps.length) return '';
+  const sys = s.system || {};
+  const rows = apps.map((a) => {
+    const g = a.git; const job = lastJob(s, 'deploy', a.project); const running = job?.status === 'running';
+    const auto = (S.state.auto || []).includes(`${s.name}|${a.project}`);
+    let sub;
+    if (running) sub = '«updating…|b»';
+    else if (!g) sub = '«not checked yet»';
+    else if (!g.git) sub = g.script ? '«own update script»' : '«not a git repo · can still be rebuilt»';
+    else if (g.behind > 0) sub = `${plural(g.behind, '«new change»', '«new changes»')} · ${g.r_subj}`;
+    else sub = `${g.l_subj}${g.l_ts ? ` · ${ago(g.l_ts)}` : ''}`;
+    const failed = job?.status === 'failed' && !running && (!g?.l_ts || job.ended > g.l_ts);
+    const dot = running ? 'starting' : failed ? 'bad' : g?.behind > 0 ? 'warn' : '';
+    const btn = running ? progMini(job)
+      : s.actions === false ? '' : `<button class="btn sm ${g?.behind > 0 ? 'pri' : ''}" data-deploy="${esc(a.project)}">${g?.behind > 0 ? '«Update»' : '«Again»'}</button>`;
+    return `<div class="arow" role="button" tabindex="0" data-sheet="app" data-s="${esc(s.name)}" data-t="${esc(a.project)}">
+      <span class="st ${dot}"></span>
+      <div class="tx"><div class="nm">${esc(a.project)}${auto ? '<span class="tag">«automatic»</span>' : ''}${failed ? '<span class="tag bad">«failed»</span>' : ''}${a.rollback?.done ? '<span class="tag">«rolled back»</span>' : ''}</div><div class="sub">${esc(sub)}</div></div>
+      ${btn}</div>`;
+  }).join('');
+  const behind = apps.filter((a) => a.git?.behind > 0).length;
+  const busy = apps.some((a) => lastJob(s, 'deploy', a.project)?.status === 'running');
+  return fold('apps', 'Apps', `${busy ? '<b>«updating»</b> · ' : behind ? `<b class="warnt">${behind} «with updates»</b> · ` : `${apps.length} · `}${sys.scanned ? `«checked» ${ago(sys.scanned)}` : '«not checked yet»'} · <button class="link" data-scan="${esc(s.name)}">«now»</button>`, rows);
+}
+function systemHtml(s) {
+  const y = s.system; if (!y) return '';
+  const rows = [];
+  const can = s.actions !== false;
+  const run = (kind) => lastJob(s, kind)?.status === 'running';
+  const row = (dot, title, sub, btn, open) => `<div class="arow" ${open ? `role="button" tabindex="0" data-sheet="job" data-s="${esc(s.name)}" data-t="${open}"` : ''}><span class="st ${dot}"></span><div class="tx"><div class="nm">${title}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${btn || ''}</div>`;
+  if (y.apt) {
+    const n = y.apt.total, sec = y.apt.security;
+    const names = (y.pkgs || []).slice(0, 5).map((p) => esc(p.name)).join(', ') + ((y.pkgs || []).length > 5 ? ', …' : '');
+    rows.push(row(run('apt') ? 'starting' : sec ? 'warn' : n ? 'off' : '', run('apt') ? '«Installing updates…»' : n ? `${plural(n, 'update', 'updates')} «ready»${sec ? `, «${sec} of them security»` : ''}` : '«System is up to date»',
+      n ? names : y.apt.lists ? `«list refreshed» ${ago(y.apt.lists)}` : '',
+      run('apt') ? progMini(lastJob(s, 'apt')) : n && can ? '<button class="btn sm" data-job="apt">«Install»</button>' : '', 'apt'));
+  }
+  if (y.reboot || run('reboot')) rows.push(row('warn', '«Restart required»', y.reboot ? `«since» ${ago(y.reboot.since)}${y.reboot.pkgs?.length ? ` · ${esc(y.reboot.pkgs.slice(0, 3).join(', '))}` : ''}` : '',
+    run('reboot') ? '<span class="spin"></span>' : can ? '<button class="btn sm danger" data-job="reboot">«Restart|a»</button>' : '', 'reboot'));
+  if (y.watchtower) {
+    const w = y.watchtower, ev = w.events || [];
+    rows.push(row(w.state === 'running' ? '' : 'bad', 'Watchtower', `${w.state !== 'running' ? '«not running» · ' : ''}${ev.length ? '«updated»: ' + ev.slice(0, 3).map((e) => `${esc(e.image.split('/').pop())} (${ago(e.ts)})`).join(', ') : '«no images updated yet»'}${w.last_run ? ` · «last run» ${ago(w.last_run)}` : ''}`));
+  }
+  if (y.space) {
+    const sp = y.space, free = sp.reclaim + sp.cache_reclaim;
+    rows.push(row(free > 10e9 ? 'warn' : '', `«Docker uses» ${bytes(sp.images_size + sp.cache)}`, `${sp.images} images${sp.cache ? ` · «build cache» ${bytes(sp.cache)}` : ''}${free > 50e6 ? ` · <b>${bytes(free)} «can be freed»</b>` : ''}`,
+      run('prune') ? '<span class="spin"></span>' : free > 50e6 && can ? '<button class="btn sm" data-job="prune">«Clean up»</button>' : '', 'prune'));
+  }
+  if (y.ssh) {
+    const x = y.ssh, top = x.ips?.[0], ok = x.ok?.[x.ok.length - 1];
+    rows.push(row(x.failed > 500 ? 'warn' : '', x.failed == null ? 'SSH' : `${x.failed} «failed SSH attempts» <span class="muted">(«24 hours)»</span>`,
+      x.failed == null && !ok ? '«no SSH log found»' : [top ? `«most from ${esc(top.ip)} (${top.count}×)»` : '', ok ? `«last login: ${esc(ok.user)} from» ${esc(ok.ip)}, ${ago(ok.ts)}` : ''].filter(Boolean).join(' · ')));
+  }
+  if (y.clock?.synced) rows.push(row(y.clock.synced ? '' : 'warn', y.clock.synced ? '«Clock is in sync»' : '«Clock is out of sync»',
+    y.clock.synced ? '«time is being synchronised»' : (y.clock.ntp ? '«time sync is on, but fails»' : '«time sync is off»') + ' · «see the alert for how to fix this»'));
+  for (const chk of y.proxy || []) if (chk.ok !== false) rows.push(row(chk.ok === false ? 'bad' : chk.ok ? '' : 'off', `${esc(chk.name)}: ${chk.ok === false ? '«error in the configuration»' : chk.ok ? '«configuration is valid»' : '«cannot be checked»'}`, chk.error ? esc(chk.error) : ''));
+  if (y.no_restart) rows.push(row(y.no_restart.length ? 'warn' : '', y.no_restart.length ? `${plural(y.no_restart.length, '«container does»', '«containers do»')} «not come back after a restart»` : '«All containers come back after a restart»',
+    y.no_restart.length ? esc(y.no_restart.slice(0, 6).join(', ')) + ' · «put» <code>restart: unless-stopped</code> «in the compose file»' : ''));
+  if (y.error) rows.push(row('bad', '«System scan failed»', esc(y.error)));
+  if (!rows.length) return '';
+  const nWarn = rows.filter((r) => /class="st (warn|bad|starting)"/.test(r)).length;
+  return fold('sys', '«System»', nWarn ? `<b class="warnt">${plural(nWarn, '«point of attention»', '«points of attention»')}</b>` : '«all good»', rows.join(''));
+}
+function securityHtml(s) {
+  const y = s.system || {}, sec = y.security; if (!sec) return '';
+  const rows = [];
+  const row = (dot, title, sub, extra = '', fix = null) => {
+    if (fix) { const id = `${s.name}:${rows.length}`; S.fixes[id] = { lvl: dot === 'warn' || dot === 'bad' ? dot : 'warn', server: s.name, what: title.replace(/<[^>]+>/g, ''), why: fix.why, fix: fix.cmd, after: fix.after }; extra = `role="button" tabindex="0" data-fixid="${esc(id)}"`; sub = sub.replace(/<code>.*<\/code>/, '').replace(/ · $/, '') + (sub ? ' · ' : '') + '«tap for the solution»'; }
+    return `<div class="arow" ${extra}><span class="st ${dot}"></span><div class="tx"><div class="nm">${title}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${fix ? '<span class="chev">›</span>' : ''}</div>`;
+  };
+  const exp = s.exposed || [];
+  const dockerOpen = exp.some((e) => !e.expected && e.what !== 'SSH');
+  const fw = sec.firewall;
+  if (fw) rows.push(row(fw.active ? '' : 'off', fw.active ? '«Firewall (ufw) is on»' : '«Firewall (ufw) is off»', fw.active && dockerOpen ? '«note: Docker ports bypass ufw, so those are open anyway»' : fw.active ? '' : sec.policy === 'DROP' ? '«incoming traffic is blocked by default though (iptables)»' : '«everything that listens is reachable»', '',
+    !fw.active && sec.policy !== 'DROP' ? { why: '«A firewall only lets through what you really want open. Note: ports of Docker containers bypass ufw; close those in the compose file.»', cmd: 'sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw --force enable', after: '«If SSH runs on a port other than 22, change that first, or you will lock yourself out.»' } : null));
+  else rows.push(row(sec.policy === 'DROP' ? '' : 'off', sec.policy === 'DROP' ? '«Incoming traffic blocked by default»' : '«No firewall found»', sec.policy === 'DROP' ? '«iptables policy: DROP»' : '«only what really has to be open should be open»'));
+  const sd = sec.sshd;
+  if (sd) rows.push(row(sd.password && sd.root === 'yes' ? 'warn' : '', `SSH: ${sd.password ? '«password login is allowed»' : '«keys only|a»'}`, `«root» ${({ yes: '«may log in»', no: '«may not log in»', 'prohibit-password': '«keys only|b»', 'without-password': '«keys only|b»' })[sd.root] || esc(sd.root || '?')}${sd.port && sd.port !== '22' ? ` · «port» ${esc(sd.port)}` : ''}`, '',
+    sd.password ? { why: '«With keys only, attackers can no longer guess passwords. You log in with your own SSH key.»', cmd: "printf 'PasswordAuthentication no\\nKbdInteractiveAuthentication no\\nPermitRootLogin prohibit-password\\n' | sudo tee /etc/ssh/sshd_config.d/10-pulsr.conf && sudo sshd -t && sudo systemctl reload ssh", after: '<b>«Check first»:</b> «can you already log in with your key (without a password)? Keep your current SSH session open until you have logged in again in a second window. The console in Pulsr keeps working.»' } : null));
+  const f = sec.fail2ban;
+  rows.push(f ? row(f.active ? '' : 'warn', f.active ? '«fail2ban is blocking attackers»' : '«fail2ban is not running»', f.active ? `${f.banned ?? 0} «IP addresses blocked now»${f.total ? ` · ${f.total} «in total»` : ''}` : '<code>sudo systemctl enable --now fail2ban</code>')
+    : row('off', '«fail2ban is not installed»', `«blocks IP addresses after too many failed logins»${y.ssh?.failed > 100 ? ` (${y.ssh.failed} «failed attempts today)»` : ''}`, '',
+      { why: '«fail2ban watches the SSH log and blocks an IP address after a few failed attempts.»', cmd: 'sudo apt install -y fail2ban && sudo systemctl enable --now fail2ban', after: '«The default settings protect SSH right away. Pulsr then shows how many addresses are blocked.»' }));
+  rows.push(row(sec.unattended ? '' : 'off', sec.unattended ? '«Security updates are automatic»' : '«Security updates are not automatic»', sec.unattended ? '«unattended-upgrades is on»' : '«security holes stay open until you update yourself»', '',
+    sec.unattended ? null : { why: '«The server then installs security updates by itself every day. Regular updates and restarts stay your choice (through Pulsr).»', cmd: 'sudo apt install -y unattended-upgrades && echo unattended-upgrades unattended-upgrades/enable_auto_updates boolean true | sudo debconf-set-selections && sudo dpkg-reconfigure -f noninteractive unattended-upgrades', after: '«If the server needs a restart afterwards, Pulsr shows it under System.»' }));
+  const ts = y.tailscale;
+  if (ts) rows.push(row(ts.state === 'Running' ? '' : 'warn', ts.state === 'Running' ? `«Tailscale: connected as» ${esc(ts.name?.split('.')[0] || ts.host || '')}` : `Tailscale: ${ts.state === 'NeedsLogin' ? '«still has to log in»' : esc(ts.state || '«unknown»')}`,
+    ts.state === 'Running' ? `${esc(ts.ip || '')} · ${ts.peers.filter((p) => p.online).length} «of ${ts.peers.length} other devices online»${ts.peers.length ? ': ' + ts.peers.slice(0, 4).map((p) => esc(p.name) + (p.online ? '' : ' («off)»')).join(', ') : ''}` : 'start: <code>sudo tailscale up</code> «and open the link that appears»'));
+  else rows.push(row('off', '«Tailscale is not installed»', '«tap for more · safe access to your home server, also on the road»', 'role="button" tabindex="0" data-tshelp="1"'));
+  // poorten
+  const pr = s.probe || {};
+  const what = {};
+  for (const c of s.containers || []) for (const p of c.pub || []) what[p.port] = c.name;
+  const scopeNl = { local: '«on this server only»', lan: '«local network»', tailscale: '«through Tailscale»', all: '«all networks»' };
+  const ports = (sec.ports || []).map((p) => ({ ...p, what: what[p.port] || ({ 'docker-proxy': 'Docker', sshd: 'SSH', caddy: 'Caddy', tailscaled: 'Tailscale', 'systemd-resolve': 'DNS' })[p.proc] || p.proc || '?' }));
+  const shown = ports.filter((p) => p.scope !== 'local' || S.showLocal);
+  const nLocal = ports.filter((p) => p.scope === 'local').length;
+  const prow = (p) => {
+    const out = pr.ports?.[p.port];
+    const e = exp.find((x) => x.port === p.port);
+    const dot = out ? (e?.expected ? '' : 'warn') : p.scope === 'all' && out === undefined ? 'off' : '';
+    const ext = out === true ? '<b>«reachable from outside»</b>' : out === false ? '«closed from outside»' : p.scope === 'local' ? '' : '«not tested yet»';
+    return `<div class="arow"><span class="st ${dot}"></span><div class="tx"><div class="nm">${p.port} <span class="muted">· ${esc(p.what)}</span></div><div class="sub">${scopeNl[p.scope]}${ext ? ' · ' + ext : ''}</div></div></div>`;
+  };
+  const probeLine = pr.ts ? `«tested from ${pr.by ? sn(pr.by) : '«the dashboard»'} at» ${esc(pr.ip || '')}, ${ago(pr.ts)}` : '«the test from outside follows within 10 minutes»';
+  const nOpen = exp.filter((e) => !e.expected).length;
+  const body = rows.join('') + `<div class="subh">«Open ports» <span class="muted">· ${probeLine}</span></div>` + shown.map(prow).join('')
+    + (nLocal ? `<button class="morebtn" data-showlocal>${S.showLocal ? '«Hide internal ports»' : `«Show ${nLocal} internal ${nLocal === 1 ? '«port»' : '«ports»'}»`}</button>` : '');
+  const nWarn = rows.filter((r) => /class="st (warn|bad)"/.test(r)).length + nOpen;
+  return fold('sec', '«Security»', nWarn ? `<b class="warnt">${plural(nWarn, '«point of attention»', '«points of attention»')}</b>` : `${exp.length} ${exp.length === 1 ? '«port»' : '«ports»'} «open from outside»`, body);
+}
+async function startJob(server, kind, target) {
+  const ask = {
+    deploy: () => isSelf({ project: target }) ? `«Update ${target} on ${server}? The ${server === S.state.servers[0]?.name ? 'dashboard' : '«agent»'} restarts while doing so.»` : `«Update ${target} on ${server}?»`,
+    apt: () => `«Install all system updates on ${server}?»`,
+    reboot: () => `«Restart ${server} now? Everything on this server will be gone for a few minutes.»`,
+    prune: () => `«Remove unused Docker images and build cache on ${server}?»`,
+    img_back: () => `«Put ${target} back to the version from before the last update?\n\nThe container is recreated with the same settings. Watchtower then skips it until you switch it back to the latest version.»`,
+    img_latest: () => `«Switch ${target} back to the latest version? Watchtower will update it again from then on.»`,
+    rollback: () => {
+      const a = S.state.servers.find((x) => x.name === server)?.apps?.find((x) => x.project === target); const rb = a?.rollback || {};
+      return `«Roll ${target} back to the previous version?\n\nNow: ${rb.new} (${rb.new_subj})\nBack to: ${rb.old} (${rb.old_subj})\n\nAutomatic updates then skip this new version until there is a newer one.»`;
+    },
+  }[kind];
+  if (ask && !confirm(ask())) return;
+  try {
+    await api('/api/job', { method: 'POST', body: JSON.stringify({ server, kind, target }) });
+    if (kind === 'scan' || kind === 'smart') { toast('«Checking, one moment»'); return; }
+    toast('«Started»');
+    await refresh();
+    openSheet(kind === 'deploy' || kind === 'rollback' ? 'app' : 'job', server, kind === 'deploy' || kind === 'rollback' ? target : kind.startsWith('img') ? 'img' : kind);
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- voortgang
+function etaText(sec) {
+  if (sec == null) return '«a little longer»';
+  if (sec < 60) return '«less than a minute left»';
+  const m = Math.round(sec / 60);
+  return m === 1 ? '«about 1 minute left»' : `«about ${m} minutes left»`;
+}
+function progMini(job) {
+  if (!job || job.progress == null) return '<span class="spin" aria-label="«busy»"></span>';
+  return `<span class="pmini" title="${etaText(job.eta)}"><i style="width:${Math.round(job.progress * 100)}%"></i></span>`;
+}
+function progBig(job) {
+  const p = job.progress;
+  const phase = job.kind === 'apt' ? (p < 0.08 ? '«fetching the list of updates»' : p < 0.35 ? '«downloading»' : p < 0.65 ? '«unpacking»' : p < 0.96 ? '«installing»' : '«finishing»') : '«busy»';
+  return `<div class="pbig"><div class="pbar ${p == null ? 'indet' : ''}"><i style="width:${p == null ? 30 : Math.round(p * 100)}%"></i></div>
+    <div class="pinfo"><span>${p == null ? '«Busy…»' : `${Math.round(p * 100)}% · ${phase}`}</span><span>${p == null && !job.expected ? `«started|a» ${ago(job.started)}` : etaText(job.eta)}</span></div></div>`;
+}
+
+// ---------- snelkoppelingen
+function shortcutsHtml() {
+  // eerst de groepen uit Homepage, daarna wat het dashboard zelf vond en nog niet in Homepage staat
+  const groups = [], known = new Set();
+  const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
+  for (const s of S.state.servers) for (const g of s.homepage?.groups || []) {
+    const ex = groups.find((x) => x.name === g.name);
+    const items = g.items.filter((i) => !known.has(host(i.href)) && known.add(host(i.href)));
+    if (ex) ex.items.push(...items); else if (items.length) groups.push({ name: g.name, items });
+  }
+  const extra = [];
+  for (const s of S.state.servers) for (const c of s.containers || []) if (c.url && c.state === 'running' && !known.has(host(c.url))) { known.add(host(c.url)); extra.push({ name: c.name, href: c.url }); }
+  if (extra.length) groups.push({ name: groups.length ? '«Other»' : '', items: extra.sort((a, b) => a.name.localeCompare(b.name)) });
+  if (!groups.length) return '';
+  const tile = (i) => `<a class="card sc" href="${esc(i.href)}" target="_blank" rel="noopener">${i.icon && !badIcons.has(i.icon) ? `<img class="ic img" src="${esc(i.icon)}" alt="" referrerpolicy="no-referrer" data-l="${esc((i.abbr || i.name[0] || '?').toUpperCase())}" data-c="${hue(i.name)}" onerror="iconFail(this)">` : `<span class="ic" style="background:${hue(i.name)}">${esc((i.abbr || i.name[0] || '?').toUpperCase())}</span>`}<span class="tx"><b>${esc(i.name)}</b><small>${esc(i.description || host(i.href))}</small></span></a>`;
+  const hid = new Set(groupsCfg().hidden);
+  const all = groups.flatMap((g) => g.items).filter((i) => !hid.has(appKey(i)));
+  return `<div class="sec-h"><h2>«Open apps»</h2><a class="link" href="#apps">«All ${allApps().length} →»</a></div>
+    <div class="shortcuts">${all.slice(0, 8).map(tile).join('')}</div>`;
+}
+function sn(name) { return esc(S.state?.ui?.labels?.[name] || name); }
+function hue(name) { let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 45%)`; }
+
+// ---------- alle apps en websites
+function allApps() {
+  const st = S.state; if (!st) return [];
+  const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
+  const seen = new Map(), names = new Map(), out = [];
+  const nm = (n) => (n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const add = (it) => {
+    const h = host(it.href);
+    const ex = seen.get(h) || (it.weak && names.get(nm(it.name)));
+    if (ex) { ex.icon ||= it.icon; ex.description ||= it.description; ex.state ||= it.state; return; }
+    seen.set(h, it); out.push(it); if (!names.has(nm(it.name))) names.set(nm(it.name), it);
+  };
+  for (const s of st.servers) for (const g of s.homepage?.groups || []) for (const i of g.items) add({ ...i, group: g.name });
+  for (const s of st.servers) for (const c of s.containers || []) if (c.url) add({ name: c.name, href: c.url, group: s.name, server: s.name, state: c.state });
+  // elk domein uit npm en Caddy, ook als het niet bij een container hoort
+  const pretty = (h) => { const parts = h.split('.'); const n = parts.length > 2 ? parts[0] : h; return n.charAt(0).toUpperCase() + n.slice(1); };
+  for (const s of st.servers) for (const p of s.proxies || []) add({ name: pretty(host(p.url)), href: p.url, group: s.name, server: s.name, weak: true });
+  for (const x of st.sites) add({ name: x.name, href: x.url, group: WEB });
+  for (const s of st.servers) for (const c of s.containers || []) if (!c.url && c.lan_url) add({ name: c.name, href: c.lan_url, group: LAN, server: s.name, state: c.state, lan: true, weak: true });
+  // status: uit de sitecontrole, anders of de container draait
+  for (const it of out) {
+    const site = st.sites.find((x) => host(x.url) === host(it.href));
+    it.status = site?.ts ? (site.ok ? 'ok' : 'down') : it.state ? (it.state === 'running' ? 'ok' : 'down') : '';
+  }
+  return out;
+}
+const appKey = (i) => { try { return new URL(i.href).host; } catch (e) { return i.href; } };
+function groupsCfg() { const g = S.state?.ui?.groups || {}; return { order: [...(g.order || [])], map: { ...(g.map || {}) }, hidden: [...(g.hidden || [])] }; }
+async function saveGroups(g) {
+  S.state.ui = { ...(S.state.ui || {}), groups: g };
+  const al = $('#alist'); if (al) { al._html = null; al.innerHTML = ''; } fillApps();
+  try { await api('/api/settings', { method: 'POST', body: JSON.stringify({ appgroups: g }) }); } catch (e) { toast(e.message); }
+}
+function tsFor(server) { const t = S.state.servers.find((x) => x.name === server)?.system?.tailscale; return t?.state === 'Running' ? t : null; }
+function viaTs(i) {
+  if (!S.viaTs || !i.lan || !i.server) return i.href;
+  const t = tsFor(i.server); if (!t?.ip) return i.href;
+  try { const u = new URL(i.href); u.hostname = t.ip; return u.toString(); } catch (e) { return i.href; }
+}
+function renderApps() {
+  const app = $('#app');
+  if (S.shell !== 'apps') {
+    S.shell = 'apps';
+    app._html = null; app.innerHTML = `<div class="sv-head"><h2>Apps</h2><span class="muted">«everything in one place: tap to open»</span><button class="btn sm" id="aedit" data-ag="edit"></button></div>
+      <input type="search" id="aq" class="aq" placeholder="«Search…»" value="${esc(S.appq || '')}" autocomplete="off" enterkeyhint="search">
+      <div id="ats"></div>
+      <div id="alist"></div>`;
+    $('#aq').oninput = (e) => { S.appq = e.target.value; fillApps(); };
+    $('#alist').onchange = (e) => {
+      const sel = e.target.closest('select[data-agsel]'); if (!sel) return;
+      const g = groupsCfg(), key = sel.dataset.agsel, v = sel.value;
+      g.hidden = g.hidden.filter((k) => k !== key);
+      if (v === '__hide') g.hidden.push(key);
+      else if (v === '__new') {
+        const n = (prompt('«Name of the new group»') || '').trim().slice(0, 40);
+        if (!n) { fillApps(); return; }
+        g.map[key] = n; if (!g.order.includes(n)) g.order.push(n);
+      } else if (v !== '__show') g.map[key] = v;
+      saveGroups(g);
+    };
+  }
+  fillApps();
+}
+function appGroupAction(el) {
+  const act = el.dataset.ag;
+  if (act === 'edit') { S.appEdit = !S.appEdit; fillApps(); return; }
+  if (act === 'ts') { S.viaTs = !S.viaTs; store.set('viaTs', S.viaTs); fillApps(); return; }
+  const g = groupsCfg(), name = el.dataset.g, order = S.appOrder || [];
+  if (act === 'up' || act === 'down') {
+    const i = order.indexOf(name), j = act === 'up' ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    const o = [...order]; [o[i], o[j]] = [o[j], o[i]]; g.order = o;
+    return saveGroups(g);
+  }
+  if (act === 'ren') {
+    const n = (prompt('«New name for this group»', name === LAN ? '«Local only»' : name === WEB ? 'Websites' : name) || '').trim().slice(0, 40);
+    if (!n || n === name) return;
+    for (const it of allApps()) if ((g.map[appKey(it)] || it.group) === name) g.map[appKey(it)] = n;
+    g.order = (order.length ? order : g.order).map((x) => x === name ? n : x);
+    return saveGroups(g);
+  }
+  if (act === 'reset' && confirm('«Discard your own layout and go back to the default groups?»')) return saveGroups({ order: [], map: {}, hidden: [] });
+}
+function fillApps() {
+  const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
+  const q = (S.appq || '').trim().toLowerCase();
+  const cfg = groupsCfg(), hidden = new Set(cfg.hidden), edit = S.appEdit;
+  const all = allApps().map((i) => ({ ...i, key: appKey(i), group: cfg.map[appKey(i)] || i.group }));
+  const items = all.filter((i) => (edit || !hidden.has(i.key)) && (!q || `${i.name} ${i.href} ${i.description || ''} ${i.group}`.toLowerCase().includes(q)))
+    .map((i) => hidden.has(i.key) ? { ...i, group: '__hidden' } : i);
+  const order = [], groups = {};
+  for (const i of items) { if (!groups[i.group]) { groups[i.group] = []; order.push(i.group); } groups[i.group].push(i); }
+  const srvNames = S.state.servers.map((x) => x.name);
+  const rank = (g) => g === '__hidden' ? 9 : cfg.order.includes(g) ? -100 + cfg.order.indexOf(g) : g === LAN ? 3 : g === WEB ? 2 : srvNames.includes(g) ? 1 : 0;
+  order.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? srvNames.indexOf(a) - srvNames.indexOf(b) : 0));
+  S.appOrder = order.filter((g) => g !== '__hidden');
+  const allGroups = [...new Set([...S.appOrder, ...all.map((i) => i.group)])];
+  const gname = (g) => g === '__hidden' ? '«Hidden»' : g === LAN ? '«Local only»' : g === WEB ? 'Websites' : srvNames.includes(g) ? sn(g) : esc(g);
+  $('#aedit').textContent = edit ? '«Done»' : '«Arrange»';
+  $('#aedit').classList.toggle('pri', edit);
+  const anyTs = S.state.servers.some((x) => tsFor(x.name)) && all.some((i) => i.lan);
+  morph($('#ats'), edit ? `<div class="editnote">«Choose a group for each app. You can rename (✎) and move (↑ ↓) groups. This applies to all your devices.» <button class="link" data-ag="reset">«Restore defaults»</button></div>`
+    : anyTs ? `<label class="tsrow"><span><b>«Open local apps through Tailscale»</b><small>«turn this on when you are away from home and Tailscale is on on this device»</small></span><span class="sw"><input type="checkbox" data-ag="ts" ${S.viaTs ? 'checked' : ''}><span></span></span></label>` : '');
+  const icon = (i) => {
+    const letter = esc((i.abbr || i.name[0] || '?').toUpperCase());
+    const src = i.icon || (i.lan ? '' : `https://${host(i.href)}/favicon.ico`);
+    return src && !badIcons.has(src) ? `<img class="ic img" src="${esc(src)}" alt="" referrerpolicy="no-referrer" data-l="${letter}" data-c="${hue(i.name)}" onerror="iconFail(this)">`
+      : `<span class="ic" style="background:${hue(i.name)}">${letter}</span>`;
+  };
+  const opts = (i) => `<select data-agsel="${esc(i.key)}" aria-label="«Group for» ${esc(i.name)}">${allGroups.map((g) => `<option value="${esc(g)}" ${g === i.group ? 'selected' : ''}>${gname(g)}</option>`).join('')}<option value="__new">«＋ New group…»</option>${hidden.has(i.key) ? '<option value="__show" selected>«Hidden · show again»</option>' : '<option value="__hide">«Hide»</option>'}</select>`;
+  const head = (g) => {
+    const idx = S.appOrder.indexOf(g);
+    const tools = edit && g !== '__hidden' ? `<span class="gtools"><button data-ag="up" data-g="${esc(g)}" ${idx <= 0 ? 'disabled' : ''} aria-label="«Up»">↑</button><button data-ag="down" data-g="${esc(g)}" ${idx >= S.appOrder.length - 1 ? 'disabled' : ''} aria-label="«Down»">↓</button><button data-ag="ren" data-g="${esc(g)}" aria-label="«Rename»">✎</button></span>` : '';
+    return `<div class="grp-t">${gname(g)}${g === LAN && !edit ? ` <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${S.viaTs ? '«through Tailscale»' : '«only works on your local network»'}</span>` : ''}${tools}</div>`;
+  };
+  const tile = (i) => {
+    const inner = `${icon(i)}<span class="tx"><b>${esc(i.name)}</b><small>${esc(i.description || host(i.href))}</small></span>
+      ${i.status && !edit ? `<span class="st ${i.status === 'down' ? 'bad' : ''}" title="${i.status === 'down' ? '«not reachable»' : 'online'}"></span>` : ''}`;
+    return edit ? `<div class="card app editing ${hidden.has(i.key) ? 'hid' : ''}" data-key="${esc(i.key)}"><div class="aline">${inner}</div>${opts(i)}</div>`
+      : `<a class="card app" href="${esc(viaTs(i))}" target="_blank" rel="noopener" data-key="${esc(i.key)}">${inner}</a>`;
+  };
+  const html = items.length ? order.map((g) => `${head(g)}<div class="appgrid">${groups[g].map(tile).join('')}</div>`).join('')
+    : `<div class="empty">${q ? '«Nothing found.»' : '«No apps found yet.»'}</div>`;
+  setHtml('#alist', html);
+}
+
+// ---------- timeline
+let tl = { at: 0, events: [] };
+async function renderTimeline() {
+  const app = $('#app');
+  if (S.shell !== 'timeline') { S.shell = 'timeline'; app._html = null; app.innerHTML = '<div class="sv-head"><h2>«Timeline»</h2><span class="muted">«what happened in the past 7 days»</span></div><div id="tl"><div class="empty">«Loading…»</div></div>'; }
+  if (Date.now() - tl.at > 15000) {
+    try { tl = { at: Date.now(), events: (await api('/api/events?days=7')).events }; } catch (e) { return; }
+  }
+  if (currentTab() !== 'timeline') return;
+  const byDay = {};
+  for (const e of tl.events) {
+    const d = new Date(e.ts * 1000);
+    const k = d.toDateString();
+    (byDay[k] ||= []).push(e);
+  }
+  const today = new Date().toDateString(), yest = new Date(Date.now() - 86400000).toDateString();
+  const html = Object.entries(byDay).map(([k, evs]) => `<div class="sec-h"><h2>${k === today ? '«Today»' : k === yest ? '«Yesterday»' : new Date(evs[0].ts * 1000).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><small>${evs.length}</small></div>
+    <div class="card tl">${evs.map((e) => `<div class="tli"><span class="tt">${new Date(e.ts * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</span><span class="st ${{ ok: '', info: 'off', warn: 'warn', bad: 'bad' }[e.level] ?? 'off'}"></span><div class="tx"><div class="nm">${esc(e.title)}${e.server ? `<span class="tag">${esc(e.server)}</span>` : ''}</div>${e.detail ? `<div class="sub" ${e.kind === 'weekly' ? 'style="white-space:pre-line"' : ''}>${esc(e.detail)}</div>` : ''}</div></div>`).join('')}</div>`).join('');
+  setHtml('#tl', html || '<div class="empty">«Nothing has happened yet. Alerts, restarts, updates and actions will appear here.»</div>');
+}
+
+// ---------- instellingen: stille uren
+async function renderSetSheet() {
+  const body = $('#sheet-body'); if (!body) return;
+  let d;
+  try { d = await api('/api/settings'); } catch (e) { body.innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
+  const q = d.quiet || {};
+  body.innerHTML = `
+    <div class="sheet-h"><div><div class="t">«Settings»</div><div class="s">«Notifications, language and names»</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <div class="secbox">
+      <div class="sec-t"><b>«Quiet hours»</b><label class="sw"><input type="checkbox" id="qon" ${q.on ? 'checked' : ''}><span></span></label></div>
+      <p class="muted">«During these hours you only get a notification for something serious, such as a server that is offline or a site that is down. The rest arrives when the quiet hours are over, if it is still going on. Everything does appear on the timeline right away.»</p>
+      <div class="row2 times"><label>«From» <input type="time" id="qfrom" value="${esc(q.from || '23:00')}"></label><label>«To» <input type="time" id="qto" value="${esc(q.to || '07:00')}"></label></div>
+      <button class="btn pri" data-saveq style="margin-top:12px">«Save»</button>
+      ${d.quiet_now ? '<p class="muted" style="margin-top:10px">«It is quiet now.»</p>' : ''}
+    </div>
+    <div class="secbox">
+      <div class="sec-t"><b>«Language»</b></div>
+      <p class="muted">«For everyone who uses this dashboard, also for notifications.»</p>
+      <div class="seg wide">${[['en', 'English'], ['nl', 'Nederlands']].map(([v, l]) => `<button data-lang="${v}" class="${v === LANG ? 'on' : ''}">${l}</button>`).join('')}</div>
+    </div>
+    <div class="secbox">
+      <div class="sec-t"><b>«Server names»</b></div>
+      <p class="muted">«What your servers are called in Pulsr and in notifications. Leave empty for the default name.»</p>
+      ${S.state.servers.map((x) => `<label class="labrow"><span>${esc(x.name)}</span><input class="aq" data-lab="${esc(x.name)}" value="${esc(S.state.ui?.labels?.[x.name] || '')}" placeholder="${esc(x.name)}" maxlength="30" autocomplete="off"></label>`).join('')}
+      <div class="acts" style="margin:10px 0 0"><button class="btn pri" data-savelab>«Save»</button></div>
+    </div>
+    <div class="secbox">
+      <div class="sec-t"><b>«Weekly report»</b><label class="sw"><input type="checkbox" id="wkon" data-weekly="toggle" ${d.weekly ? 'checked' : ''}><span></span></label></div>
+      <p class="muted">«A short summary every Sunday at 19:00: outages, updates, disks and sites. Also on the timeline.»</p>
+      <div class="acts" style="margin:10px 0 0"><button class="btn" data-weekly="test">«Send now»</button></div>
+    </div>
+    <div class="secbox">
+      <div class="sec-t"><b>«External monitoring»</b><span class="muted">${hbText(d.heartbeat)}</span></div>
+      <p class="muted">«If the dashboard or the whole server is down, the dashboard cannot send you anything. That is why it sends a signal every minute to an external service, such as» <a href="https://healthchecks.io" target="_blank" rel="noopener">healthchecks.io</a> («free). If the signal stops, that service sends you an email or push message.»</p>
+      ${d.heartbeat?.from_env ? '<p class="muted">«Set in the .env file (PULSR_HEARTBEAT_URL).»</p>' : `<input type="url" id="hburl" class="aq" style="margin-top:10px" placeholder="${d.heartbeat?.url ? esc(d.heartbeat.url) : 'https://hc-ping.com/…'}" autocomplete="off" inputmode="url">
+      <div class="acts" style="margin:10px 0 0"><button class="btn pri" data-hb="save">«Save»</button>${d.heartbeat?.url ? '<button class="btn" data-hb="off">«Turn off»</button>' : ''}</div>`}
+    </div>
+    <div class="secbox">
+      <div class="sec-t"><b>«Push notifications on this device»</b><span class="muted">${{ on: '«on»', off: '«off»', install: '«add to home screen first»', denied: '«blocked in your settings»', unsupported: '«not possible»', insecure: '«needs a domain with https»' }[S.push]}</span></div>
+      <div class="acts" style="margin:10px 0 0">${S.push === 'on' ? '<button class="btn" data-m2="pushtest">«Send test notification»</button><button class="btn" data-m2="push">«Turn off»</button>' : S.push === 'off' ? '<button class="btn pri" data-m2="push">«Turn on»</button>' : ''}</div>
+    </div>`;
+}
+function hbText(h) {
+  if (!h?.url) return '«off»';
+  if (h.ok === true) return `«works · last signal» ${ago(h.ts)}`;
+  if (h.ok === false) return `«failed»: ${esc(h.error || '')}`;
+  return '«set»';
+}
+async function saveLabels() {
+  const labels = {};
+  document.querySelectorAll('[data-lab]').forEach((i) => { if (i.value.trim()) labels[i.dataset.lab] = i.value.trim(); });
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ labels }) });
+    S.state.ui = { ...(S.state.ui || {}), labels }; S.shell = null; render(); toast('«Names saved»');
+  } catch (e) { toast(e.message); }
+}
+async function saveWeekly(what) {
+  try {
+    if (what === 'test') {
+      const r = await api('/api/settings', { method: 'POST', body: JSON.stringify({ weekly_test: true }) });
+      toast(r.sent ? '«Weekly report sent»' : (r.error || '«Sent to the timeline (no device has notifications on)»'));
+    } else {
+      const on = $('#wkon').checked;
+      await api('/api/settings', { method: 'POST', body: JSON.stringify({ weekly: on }) });
+      toast(on ? '«Weekly report is on»' : '«Weekly report is off»');
+    }
+  } catch (e) { toast(e.message); }
+}
+async function saveHeartbeat(off) {
+  const url = off ? '' : ($('#hburl')?.value || '').trim();
+  if (!off && !url) { toast('«Paste the address of your check first»'); return; }
+  try {
+    const r = await api('/api/settings', { method: 'POST', body: JSON.stringify({ heartbeat_url: url }) });
+    toast(off ? '«External monitoring is off»' : r.heartbeat?.ok ? '«Works: the first signal has arrived»' : `«Saved, but the signal failed»: ${r.heartbeat?.error || '«unknown»'}`);
+    renderSetSheet();
+  } catch (e) { toast(e.message); }
+}
+async function saveQuiet() {
+  try {
+    const r = await api('/api/settings', { method: 'POST', body: JSON.stringify({ quiet: { on: $('#qon').checked, from: $('#qfrom').value, to: $('#qto').value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone } }) });
+    toast($('#qon').checked ? `«Quiet hours are on (${$('#qfrom').value}–${$('#qto').value})»` : '«Quiet hours are off»');
+    renderSetSheet();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- sites
+function renderSites(pr) {
+  const st = S.state;
+  const sitePr = pr.filter((p) => p.site);
+  setHtml('#app', `
+    ${sitePr.length ? `<div style="margin-bottom:16px">${attnHtml(sitePr)}</div>` : ''}
+    <div class="sv-head"><h2>Sites</h2><span class="muted">«checked every minute · the bars show the last 24 hours»</span><button class="btn sm conbtn" data-siteadd>＋ «Add site»</button></div>
+    <div class="card">${st.sites.length ? st.sites.map(siteRow).join('') : '<div class="empty">«No sites found yet. Pulsr finds them in your proxy; you can add more in» <code>data/config.json</code> «under» <code>sites</code>.</div>'}</div>`);
+}
+function siteRow(x) {
+  const down = x.ts && !x.ok;
+  const m = muted().has(`s:${x.url}`);
+  const host = (() => { try { return new URL(x.url).host; } catch (e) { return x.url; } })();
+  const cert = x.cert_days != null ? `«certificate: ${x.cert_days} d left»` : x.url.startsWith('https') ? '' : '«no https»';
+  return `<button class="srow ${down ? 'down' : ''}" data-sheet="s" data-u="${esc(x.url)}">
+    <div class="sr-top"><span class="st ${down ? 'bad' : x.ts ? '' : 'off'}"></span><span class="n">${esc(x.name)}${m ? '<span class="tag">«ignored»</span>' : ''}</span><span class="ms">${x.ms != null ? `<b>${x.ms}</b> ms` : '…'}</span><span class="chev">›</span></div>
+    <div class="strip" title="«Last 24 hours, per half hour»">${(x.bars || []).map((b) => `<i class="${b === null ? 'none' : b ? '' : 'down'}"></i>`).join('')}</div>
+    <div class="sr-meta">${down ? `<span class="bad">${esc(x.error || '«not reachable»')}</span>` : esc(host)}${x.uptime != null ? ` · ${dec(x.uptime)}«% reachable»` : ''}${cert ? ` · ${cert}` : ''}</div>
+  </button>`;
+}
+
+// ---------- grafiek
+async function loadHistory(name) {
+  const r = S.ranges[name] || '24h';
+  try {
+    S.hist[name] = await api(`/api/history?server=${encodeURIComponent(name)}&range=${r}`);
+    if (currentTab() === 'srv:' + name) drawChart(name);
+    else if (currentTab() === 'overview' && !S.sheet) render();
+  } catch (e) {}
+}
+function drawChart(name) {
+  const svg = $('#chart'); const hd = S.hist[name];
+  if (!svg) return;
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 170, padL = 36, padB = 18, padT = 6;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (!hd || !hd.points.length) { morph(svg, `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">«No data yet. A chart appears here after a few minutes.»</text>`); return; }
+  const x = (t) => padL + (t - hd.from) / (hd.to - hd.from) * (W - padL - 4);
+  const y = (v) => padT + (1 - v / 100) * (H - padT - padB);
+  const maxNet = Math.max(1, ...hd.points.map((p) => p[5] || 0));
+  const yNet = (v) => padT + (1 - v / maxNet) * (H - padT - padB);
+  const line = (idx, fy) => {
+    let d = '', prev = null;
+    for (const p of hd.points) {
+      if (p[idx] == null) { prev = null; continue; }
+      const gap = prev && p[0] - prev > hd.bucket * 3;
+      d += `${!prev || gap ? 'M' : 'L'}${x(p[0]).toFixed(1)},${fy(p[idx]).toFixed(1)}`;
+      prev = p[0];
+    }
+    return d;
+  };
+  let grid = '';
+  for (const v of [0, 50, 100]) grid += `<line x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`;
+  const span = hd.to - hd.from;
+  const narrow = W < 500;
+  const step = span <= 3600 ? (narrow ? 1800 : 900) : span <= 86400 ? (narrow ? 8 : 6) * 3600 : 86400;
+  for (let t = Math.ceil(hd.from / step) * step; t <= hd.to; t += step) {
+    const d = new Date(t * 1000);
+    const lbl = step === 86400 ? d.toLocaleDateString(LOCALE, { weekday: 'short' }) : d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+    grid += `<text x="${x(t)}" y="${H - 3}" text-anchor="middle">${lbl}</text>`;
+  }
+  const cpuLine = line(1, y);
+  morph(svg, `<defs><linearGradient id="cpug" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--cpu)" stop-opacity=".22"/><stop offset="1" stop-color="var(--cpu)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}
+    <path d="${line(5, yNet)}" fill="none" stroke="var(--net)" stroke-width="1" opacity=".4"/>
+    <path d="${cpuLine.split('M').filter(Boolean).map((seg) => { const pts = seg.split('L'); const x0 = pts[0].split(',')[0], x1 = pts[pts.length - 1].split(',')[0]; return `M${x0},${y(0)}L${seg}L${x1},${y(0)}Z`; }).join('')}" fill="url(#cpug)"/>
+    <path d="${line(2, y)}" fill="none" stroke="var(--mem)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="${cpuLine}" fill="none" stroke="var(--cpu)" stroke-width="2" stroke-linejoin="round"/>
+    <line id="cur" y1="${padT}" y2="${H - padB}" stroke="var(--faint)" stroke-dasharray="3 3" style="display:none"/>`);
+  const tip = $('#tip');
+  let hideT = null;
+  const show = (e) => {
+    clearTimeout(hideT);
+    const r = svg.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width * W;
+    let best = null, bd = 1e9;
+    for (const p of hd.points) { const dd = Math.abs(x(p[0]) - px); if (dd < bd) { bd = dd; best = p; } }
+    if (!best) return;
+    const cur = $('#cur'); cur.style.display = ''; cur.setAttribute('x1', x(best[0])); cur.setAttribute('x2', x(best[0]));
+    const d = new Date(best[0] * 1000);
+    tip.innerHTML = `<b>${d.toLocaleString(LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>Processor ${pct(best[1])}%${best[7] != null ? ` («peak ${pct(best[7])}%)»` : ''}<br>«Memory ${pct(best[2])}%»<br>«Network in» ${rate(best[5])}`;
+    tip.style.display = 'block';
+    const left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX - tip.offsetWidth / 2));
+    tip.style.left = left + 'px';
+    tip.style.top = Math.max(8, r.top - tip.offsetHeight - 8) + 'px';
+  };
+  const hide = () => { tip.style.display = 'none'; const cur = $('#cur'); if (cur) cur.style.display = 'none'; };
+  svg.onpointermove = show; svg.onpointerdown = show;
+  svg.onpointerleave = hide;
+  svg.onpointerup = (e) => { if (e.pointerType !== 'mouse') hideT = setTimeout(hide, 2500); };
+}
+
+// ---------- paneel
+function openSheet(kind, a, b) {
+  closeSheet(true);
+  S.sheet = kind === 'c' ? { kind, server: a, id: b, filter: '', live: false } : kind === 's' ? { kind, url: a }
+    : kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' ? { kind } : kind === 'ls' ? { kind, server: a } : { kind, server: a, target: b };
+  const back = document.createElement('div'); back.className = 'sheet-back'; back.id = 'sheet';
+  back.innerHTML = `<div class="sheet ${kind === 's' || kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' ? 'small' : ''}" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body" id="sheet-body"></div></div>`;
+  back.addEventListener('click', (e) => { if (e.target === back) closeSheet(); });
+  document.body.appendChild(back);
+  document.body.style.overflow = 'hidden';
+  swipeToClose(back.querySelector('.sheet'));
+  if (!history.state?.sheet) history.pushState({ sheet: true }, '');
+  if (kind === 'sec') renderSecSheet(); else if (kind === 'add') renderAddSheet(); else if (kind === 'set') renderSetSheet(); else if (kind !== 'fix') renderSheet();
+  if (kind === 'c') loadLogs(true);
+}
+function closeSheet(fromNav) {
+  if (!S.sheet && !$('#sheet')) return;
+  clearInterval(S.logTimer);
+  S.sheet = null; $('#sheet')?.remove(); document.body.style.overflow = '';
+  if (!fromNav && history.state?.sheet) history.back();
+}
+window.addEventListener('popstate', () => { if (S.sheet) closeSheet(true); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches?.('[role=button]')) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#term')) { if ($('.menu')) $('.menu').remove(); else closeSheet(); } });
+
+function swipeToClose(sheet) {
+  let y0 = null, dy = 0;
+  const start = (e) => { if (!e.target.closest('.grab, .sheet-h') || e.target.closest('button')) return; y0 = e.touches[0].clientY; dy = 0; sheet.style.transition = 'none'; };
+  const move = (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = `translateY(${dy}px)`; };
+  const end = () => {
+    if (y0 == null) return; y0 = null;
+    sheet.style.transition = 'transform .2s ease';
+    if (dy > 110) { sheet.style.transform = 'translateY(100%)'; setTimeout(() => closeSheet(), 180); }
+    else sheet.style.transform = '';
+  };
+  sheet.addEventListener('touchstart', start, { passive: true });
+  sheet.addEventListener('touchmove', move, { passive: true });
+  sheet.addEventListener('touchend', end);
+}
+
+function openTsHelp() {
+  openFix({ lvl: 'warn', what: '«Install Tailscale»', server: S.sheet?.server || currentTab().slice(4),
+    why: '«Tailscale creates a private network between your own devices. Your phone can then always reach your home server: the console, the apps that only work at home, and SSH, even when you are away. Nothing has to be open in your router.»',
+    fix: 'curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up',
+    after: '«A link appears: open it and log in (with your Google or GitHub account, for example). Then install the Tailscale app on your phone and log in with the same account. Pulsr then shows a switch under Apps to open local apps through Tailscale.»' });
+}
+function openFix(p) {
+  openSheet('fix'); const body = $('#sheet-body'); if (!body) return;
+  const s = S.state.servers.find((x) => x.name === p.server);
+  const canCon = p.fix && s?.console && S.state.console_ready && s.age <= 30;
+  if (!p.lvl) p.lvl = 'warn';
+  body.innerHTML = `<div class="sheet-h"><div style="min-width:0"><div class="t"><span class="st ${p.lvl === 'bad' ? 'bad' : 'warn'}"></span>${esc(p.what)}</div><div class="s">${p.server ? sn(p.server) : ''}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <p style="margin:0 0 14px">${esc(p.why)}</p>
+    ${p.fix ? `<div class="fixlbl">«Fix: run this in the console of» ${sn(p.server)}</div><pre class="fixcmd">${esc(p.fix)}</pre>` : ''}
+    ${p.after ? `<p class="muted" style="font-size:14px;margin:10px 0 16px">${p.after}</p>` : ''}
+    <div class="acts">
+      ${p.fix ? '<button class="btn pri" id="fixcopy">«Copy|a»</button>' : ''}
+      ${canCon ? `<button class="btn" data-console="${esc(p.server)}">«Open console»</button>` : ''}
+      ${p.key ? `<button class="btn" data-mute="${esc(p.key)}" data-on="${p.muted ? 0 : 1}">${p.muted ? '«Show again»' : '«Ignore»'}</button>` : ''}
+    </div>`;
+  const cp = $('#fixcopy');
+  if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(p.fix); toast('«Copied»'); } catch (e) { toast('«Copying failed, press and hold the text»'); } };
+}
+function renderSheet() {
+  const body = $('#sheet-body'); if (!body || !S.sheet) return;
+  if (S.sheet.kind === 's') return renderSiteSheet(body);
+  if (S.sheet.kind === 'app' || S.sheet.kind === 'job') return renderJobSheet(body);
+  if (S.sheet.kind === 'ls') return renderLsSheet(body);
+  if (S.sheet.kind === 'sec' || S.sheet.kind === 'set' || S.sheet.kind === 'fix' || S.sheet.kind === 'add') return;
+  const s = S.state?.servers.find((x) => x.name === S.sheet.server);
+  const c = s?.containers.find((x) => x.id === S.sheet.id);
+  if (!c) { body.innerHTML = '<div class="empty">«This container no longer exists.»</div>'; return; }
+  const running = c.state === 'running';
+  const can = s.actions !== false;
+  const key = cKey(s.name, c);
+  const isMuted = muted().has(key);
+  const facts = [
+    ['Status', statusNl(c.status)],
+    c.cpu != null && ['Processor', pct(c.cpu) + '%'],
+    c.mem != null && ['«Memory»', bytes(c.mem)],
+    c.health && ['«Health»', c.health === 'unhealthy' ? '«problem»' : '«healthy»'],
+    c.ports.length && ['«Ports»', c.ports.join(', ')],
+    c.project && ['Project', c.project],
+    c.url && ['«Address»', c.url.replace(/^https?:\/\//, '')],
+    !c.url && c.lan_url && ['«Local network»', c.lan_url.replace(/^https?:\/\//, '')],
+    c.restart && ['«After server restart»', c.restart === 'no' ? '«does not come back by itself»' : '«starts by itself»'],
+    c.img?.version && ['«Version»', c.img.version],
+    c.img?.prev && !c.pinned && ['«Updated»', `${ago(c.img.prev.ts)}${c.img.prev.version ? ` · was ${c.img.prev.version}` : ''}`],
+    c.pinned && ['«Pinned»', '«on the previous version · Watchtower skips it»'],
+  ].filter(Boolean);
+  const html = `
+    <div class="sheet-h"><div style="min-width:0"><div class="t"><span class="st ${cDot(c)}"></span>${esc(c.name)}</div><div class="s">${esc(c.image)} · ${sn(s.name)}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <div class="facts">${facts.map(([l, v]) => `<div class="fact"><span>${l}</span><b title="${esc(v)}">${esc(v)}</b></div>`).join('')}</div>
+    <div class="acts">
+      ${can ? (running ? '<button class="btn pri" data-act="restart">«Restart|a»</button><button class="btn danger" data-act="stop">«Stop|a»</button>' : '<button class="btn pri" data-act="start">«Start|a»</button>') : ''}
+      <button class="btn" data-mute="${esc(key)}" data-on="${isMuted ? 0 : 1}">${isMuted ? '«Show alerts again»' : '«Ignore alerts»'}</button>
+      ${c.url || c.lan_url ? `<a class="btn" href="${esc(c.url || c.lan_url)}" target="_blank" rel="noopener">«Open ↗»</a>` : ''}
+      ${can && c.img?.prev && !c.pinned ? `<button class="btn" data-img="img_back" data-c="${esc(c.name)}">↶ «Previous version»</button>` : ''}
+      ${can && c.pinned ? `<button class="btn pri" data-img="img_latest" data-c="${esc(c.name)}">«Back to latest version»</button>` : ''}
+    </div>`;
+  if (!body.querySelector('.logs')) {
+    body.innerHTML = `<div id="sh-top"></div>
+      <div class="logbar"><input type="search" id="lf" placeholder="«Search in log»" autocomplete="off"><button class="toggle ${S.sheet.live ? 'on' : ''}" id="live-t">Live</button><button class="toggle" id="lr" aria-label="«Refresh»">↻</button></div>
+      <div class="logwrap"><div class="logs">«Loading…»</div><button class="tobottom" id="tobot">«↓ Latest»</button></div>`;
+    $('#lf').oninput = (e) => { S.sheet.filter = e.target.value; drawLogs(false); };
+    $('#lr').onclick = () => loadLogs(true);
+    $('#live-t').onclick = (e) => {
+      S.sheet.live = !S.sheet.live; e.currentTarget.classList.toggle('on', S.sheet.live);
+      clearInterval(S.logTimer);
+      if (S.sheet.live) { loadLogs(true); S.logTimer = setInterval(() => { if (!document.hidden) loadLogs(false); }, 4000); }
+    };
+    const logs = body.querySelector('.logs');
+    logs.onscroll = () => { $('#tobot').style.display = logs.scrollHeight - logs.scrollTop - logs.clientHeight > 80 ? 'block' : 'none'; };
+    $('#tobot').onclick = () => { logs.scrollTop = logs.scrollHeight; };
+  }
+  morph($('#sh-top'), html);
+}
+
+function renderLsSheet(body) {
+  if (body.querySelector('#lsq')) return;
+  const sh = S.sheet;
+  body.innerHTML = `<div class="sheet-h"><div style="min-width:0"><div class="t">«Search logs»</div><div class="s">«all containers on» ${sn(sh.server)}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <form class="lsbar" id="lsf"><input type="search" id="lsq" placeholder="«for example: error, timeout, 502»" autocomplete="off" enterkeyhint="search" value="${esc(S.lsq || '')}">
+    <select id="lsp" aria-label="«Period»">${[['3600', '«last hour»'], ['86400', '«last 24 hours»'], ['604800', '«last 7 days»']].map(([v, l]) => `<option value="${v}" ${(S.lsp || '86400') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <button class="btn pri">«Search»</button></form>
+    <div id="lsr" class="lsr"><div class="empty">«All words must be in the line. Case does not matter.»</div></div>`;
+  $('#lsf').onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $('#lsq').value.trim(); if (!q) return;
+    S.lsq = q; S.lsp = $('#lsp').value; $('#lsq').blur();
+    const out = $('#lsr'); out.innerHTML = '<div class="empty"><span class="spin"></span> «Search…»</div>';
+    try {
+      const r = await api(`/api/logsearch?server=${encodeURIComponent(sh.server)}&q=${encodeURIComponent(q)}&since=${S.lsp}`);
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const mark = (t) => { let h = esc(t); for (const w of words) h = h.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/&/g, '&amp;').replace(/</g, '&lt;'), 'gi'), (m) => `<mark>${m}</mark>`); return h; };
+      const per = {}; for (const h of r.data) per[h.c] = (per[h.c] || 0) + 1;
+      out.innerHTML = r.data.length ? `<div class="lsum">${plural(r.data.length, '«line»', '«lines»')}${r.data.length >= 300 ? ' («the newest 300)»' : ''} · ${Object.entries(per).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${esc(c)} ${n}×`).join(' · ')}</div>`
+        + r.data.map((h) => `<button class="lsh ${h.s === 'err' ? 'err' : ''}" data-lsopen="${esc(h.id)}"><span class="lsc">${esc(h.c)}</span><span class="lst">${h.ts ? new Date(h.ts + 'Z').toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span><span class="lsl">${mark(h.t)}</span></button>`).join('')
+        : '<div class="empty">«Nothing found in this period.»</div>';
+    } catch (err) { out.innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
+  };
+  if (S.lsq) $('#lsf').requestSubmit(); else setTimeout(() => $('#lsq')?.focus(), 250);
+}
+function renderJobSheet(body) {
+  const sh = S.sheet;
+  const s = S.state?.servers.find((x) => x.name === sh.server); if (!s) return;
+  const isApp = sh.kind === 'app';
+  const a = isApp ? (s.apps || []).find((x) => x.project === sh.target) : null;
+  if (isApp && !a) { body.innerHTML = '<div class="empty">«This app no longer exists.»</div>'; return; }
+  const job = isApp ? lastJob(s, 'deploy', a.project) : lastJob(s, sh.target);
+  const running = job?.status === 'running';
+  const can = s.actions !== false;
+  let head, facts = [], acts = '';
+  if (isApp) {
+    const g = a.git || {};
+    const auto = (S.state.auto || []).includes(`${s.name}|${a.project}`);
+    head = `<div class="t">${esc(a.project)}</div><div class="s">${esc(a.dir)} · ${esc(s.name)}</div>`;
+    facts = [
+      ['Containers', `${a.running} «of ${a.containers} running»`],
+      g.git && ['Branch', g.branch || '–'],
+      g.git && ['«Current version»', `${g.l_hash} · ${g.l_subj}`],
+      g.git && g.behind > 0 && ['«Latest version»', `${g.r_hash} · ${g.r_subj}`],
+      g.git && ['Status', g.behind > 0 ? plural(g.behind, '«new change»', '«new changes»') : g.fetch_ok === false ? '«could not reach the git server»' : '«updated»'],
+      g.dirty && ['«Note»', `${plural(g.dirty, '«file»', '«files»')} «changed locally»`],
+      ['«Updates with»', g.script ? '«own update script»' : g.git ? 'git pull + docker compose up -d --build' : 'docker compose up -d --build'],
+      a.rollback && !a.rollback.done && ['«Previous version»', `${a.rollback.old} · ${a.rollback.old_subj}`],
+      a.rollback?.done && ['«Rolled back»', `${ago(a.rollback.done_ts)} «to ${a.rollback.old}; ${a.rollback.new} will not be reinstalled automatically»`],
+    ].filter(Boolean);
+    acts = can ? `${running ? '<button class="btn" disabled>«Busy…»</button>' : `<button class="btn pri" data-deploy="${esc(a.project)}">${g.behind > 0 ? '«Update»' : '«Update again»'}</button>`}
+      ${a.running ? `<button class="btn" data-rproj="${esc(a.project)}">«↻ Restart»</button>` : ''}
+      ${a.rollback && !a.rollback.done && !running ? `<button class="btn" data-rollback="${esc(a.project)}">↶ «Roll back»</button>` : ''}
+      ${g.git ? `<button class="btn ${auto ? 'on' : ''}" data-auto="${esc(a.project)}" data-on="${auto ? 0 : 1}">${auto ? '✓ «Update automatically»' : '«Update automatically»'}</button>` : ''}` : '';
+  } else {
+    const label = { apt: '«System updates»', reboot: '«Restart|a»', prune: '«Clean up Docker»', img: lastJob(s, 'img')?.label || '«Change version»' }[sh.target] || sh.target;
+    head = `<div class="t">${label}</div><div class="s">${esc(s.name)}</div>`;
+    if (sh.target === 'apt' && s.system?.pkgs?.length) facts = [['«Packages»', s.system.pkgs.slice(0, 40).map((p) => p.name + (p.security ? ' («security)»' : '')).join(', ')]];
+    acts = sh.target === 'img' ? '' : can && !running ? `<button class="btn pri" data-job="${esc(sh.target)}">${{ apt: '«Install»', reboot: '«Restart now»', prune: '«Clean up»' }[sh.target] || '«Start|a»'}</button>` : '';
+  }
+  const top = `<div class="sheet-h"><div style="min-width:0">${head}</div><button class="x" data-close aria-label="«Close»">×</button></div>
+    ${facts.length ? `<div class="facts">${facts.map(([l, v]) => `<div class="fact ${String(v).length > 40 ? 'wide' : ''}"><span>${l}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+    ${acts ? `<div class="acts">${acts}</div>` : ''}
+    ${running ? progBig(job) : `<div class="logbar"><span class="muted" style="font-size:13px">${job ? `${{ ok: '«Succeeded»', failed: '«Failed»' }[job.status]} ${ago(job.ended)}${job.ended && job.started ? ` · «took» ${dur(job.ended - job.started)}` : ''}` : '«Not run since the dashboard started»'}</span></div>`}`;
+  if (!body.querySelector('#jtop')) body.innerHTML = `<div id="jtop"></div><div class="logwrap"><div class="logs" id="jlog"></div></div>`;
+  setHtml('#jtop', top);
+  const el = $('#jlog');
+  const text = job?.log ?? (job ? '(«log no longer available)»' : '');
+  if (el.dataset.raw !== text) {
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    el.dataset.raw = text;
+    el.innerHTML = esc(text).replace(/^(›.*)$/gm, '<span class="ts">$1</span>').replace(/^(✗.*)$/gm, '<span class="e">$1</span>') || '<span class="ts">«The log appears here as soon as you start something.»</span>';
+    if (atBottom || running) el.scrollTop = el.scrollHeight;
+  }
+}
+
+async function renderSecSheet() {
+  const body = $('#sheet-body'); if (!body) return;
+  body.innerHTML = '<div class="empty">«Loading…»</div>';
+  let d;
+  try { d = await api('/api/security'); } catch (e) { body.innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
+  if (S.sheet?.kind !== 'sec') return;
+  const others = d.sessions.filter((x) => !x.current).length;
+  body.innerHTML = `
+    <div class="sheet-h"><div><div class="t">«Security»</div><div class="s">«Login and devices»</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <div class="secbox">
+      <div class="sec-t"><span class="st ${d.twofa ? '' : 'warn'}"></span><b>«Two-factor authentication»</b><span class="muted">${d.twofa ? '«is on»' : '«is off»'}</span></div>
+      <p class="muted">${d.twofa ? '«When you log in, the dashboard asks for a code from your authenticator app in addition to your password.»' : '«With a code from an authenticator app (iPhone Passwords, Google Authenticator, 1Password), your password alone is no longer enough.»'}</p>
+      <div id="tfa">${d.twofa ? `<div class="row2"><input id="tfac" inputmode="numeric" autocomplete="one-time-code" placeholder="«Current code»" maxlength="8"><button class="btn danger" data-tfa="off">«Turn off»</button></div>` : '<button class="btn pri" data-tfa="setup">«Set up»</button>'}</div>
+    </div>
+    ${d.console_ready ? `<div class="secbox">
+      <div class="sec-t"><span class="st ${d.console_remember === 'session' ? 'warn' : ''}"></span><b>«Console password»</b></div>
+      <p class="muted">«How often the console asks for the password. It is remembered per logged-in device; another device always has to enter it first. Logging out or restarting the dashboard clears it.»</p>
+      <div class="seg wide" id="crem">${[['0', '«Every time»'], ['1h', '«1 hour»'], ['12h', '«12 hours»'], ['session', '«While logged in»']].map(([v, l]) => `<button data-crem="${v}" class="${d.console_remember === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${d.console_remember === 'session' && !d.twofa ? '<p class="muted" style="margin-top:8px"><b>Tip:</b> «turn on two-factor authentication as well. Otherwise your dashboard password alone gives root access.»</p>' : ''}
+      <div class="row2" id="cremf" hidden style="margin-top:10px"><input type="password" id="cremp" placeholder="«Console password»" autocomplete="current-password"><button class="btn pri" id="crems">«Save»</button></div>
+    </div>` : ''}
+    <div class="secbox">
+      <div class="sec-t"><b>«Username and password»</b><span class="muted">${esc(d.user || '')}</span></div>
+      <form class="aform" id="acc">${accFields(d.user, true)}<div class="acts" style="margin:6px 0 0"><button class="btn pri">«Save»</button></div><p class="err" id="accerr"></p></form>
+    </div>
+    ${autheliaHtml()}
+    <div class="secbox">
+      <div class="sec-t"><b>«Logged-in devices»</b><span class="muted">${d.sessions.length}</span></div>
+      ${d.sessions.map((x) => `<div class="sesrow"><div class="tx"><div class="nm">${esc(x.label)}${x.current ? '<span class="tag">«this device»</span>' : ''}</div><div class="sub">${esc(x.ip || '')}${x.last_seen ? ` · «active» ${ago(x.last_seen)}` : ''}${x.created ? ` · «logged in» ${ago(x.created)}` : ''}</div></div>${x.current ? '' : `<button class="btn sm" data-revoke="${x.id}">«Log out»</button>`}</div>`).join('')}
+      ${others ? `<button class="btn" data-revoke="others" style="margin-top:10px">«Log out all other devices»</button>` : ''}
+    </div>
+    <p class="muted" style="font-size:12.5px">«Lost the phone with your authenticator? Turn it off on the server with»<br><code>sudo pulsr reset-2fa</code></p>`;
+  $('#acc').onsubmit = (e) => saveAccount(e, () => { toast('«Saved»'); renderSecSheet(); });
+}
+function accFields(user, current) {
+  return `<label>«Username»<input name="user" value="${esc(user || 'admin')}" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    ${current ? '<label>«Current password»<input name="current" type="password" autocomplete="current-password" required></label>' : ''}
+    <label>«New password» ${current ? '<span class="muted">(«empty = keep)»</span>' : ''}<input name="password" type="password" autocomplete="new-password" minlength="10" ${current ? '' : 'required'}></label>
+    <label>«New password again»<input name="password2" type="password" autocomplete="new-password" ${current ? '' : 'required'}></label>`;
+}
+async function saveAccount(e, done, current) {
+  e.preventDefault();
+  const f = e.target, v = (n) => f.elements[n]?.value || '', err = f.querySelector('.err'); err.textContent = '';
+  if (v('password') !== v('password2')) { err.textContent = '«The two passwords are not the same»'; return; }
+  try { await api('/api/account', { method: 'POST', body: JSON.stringify({ user: v('user').trim(), current: current ?? v('current'), password: v('password') }) }); done(); }
+  catch (x) { err.textContent = x.message; }
+}
+// ---------- server toevoegen
+async function renderAddSheet() {
+  const body = $('#sheet-body'); if (!body) return;
+  let d;
+  try { d = await api('/api/add-server'); } catch (e) { body.innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
+  const cmd = `curl -fsSL ${d.install_url} | sudo bash -s -- --agent --lang ${d.lang} --url ${location.origin} --token ${d.token}`;
+  body.innerHTML = `
+    <div class="sheet-h"><div><div class="t">«Add server»</div><div class="s">«One command on the other server»</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <ol class="steps"><li>«Log in to the other server with SSH.»</li><li>«Paste this command and answer the questions.»</li><li>«Within a minute the server appears here by itself.»</li></ol>
+    <pre class="fixcmd" style="white-space:pre-wrap;word-break:break-all">${esc(cmd)}</pre>
+    <div class="acts"><button class="btn pri" id="addcopy">«Copy|a»</button></div>
+    <p class="muted" style="font-size:13px">«The other server connects to this one, so no port has to be open there. This command contains a secret key: do not share it.»</p>
+    ${location.protocol === 'https:' ? '' : '<p class="err">«This dashboard has no https yet. Connect a domain first (sudo pulsr domain), or only do this on your own network or through Tailscale. Otherwise the key travels over the internet unencrypted.»</p>'}`;
+  $('#addcopy').onclick = async () => { try { await navigator.clipboard.writeText(cmd); toast('«Copied»'); } catch (e) { toast('«Copying failed, press and hold the text»'); } };
+}
+async function saveSite(data, msg) {
+  try { await api('/api/sites', { method: 'POST', body: JSON.stringify(data) }); toast(msg); setTimeout(refresh, 2500); return true; } catch (e) { toast(e.message); }
+}
+// ---------- nieuwe versie van Pulsr
+function updateBanner() {
+  const s = S.state.servers.find((x) => x.local), a = s?.apps?.find(isSelf); if (!a) return '';
+  const job = lastJob(s, 'deploy', 'pulsr'), busy = job?.status === 'running';
+  if (!busy && !(a.git?.behind > 0)) return '';
+  return `<div class="card pushban"><div class="pb-i">⬆️</div><div class="tx"><b>${busy ? '«Pulsr is being updated…»' : '«A new version of Pulsr is ready»'}</b><span>${S.state.servers.length > 1 ? '«This updates the dashboard; your other servers follow by themselves.»' : esc(a.git?.r_subj || '')}</span>
+    ${busy || s.actions === false ? '' : '<div class="pb-b"><button class="btn pri" data-selfup>«Update»</button></div>'}</div></div>`;
+}
+function autheliaHtml() {
+  const list = (S.state?.servers || []).filter((s) => s.authelia?.users?.length);
+  return list.map((s) => `<div class="secbox">
+      <div class="sec-t"><b>«Authelia users»</b><span class="muted">${esc(s.name)}</span></div>
+      <p class="muted">«The login for your apps behind Authelia. Authelia restarts after saving; if that fails, the old version is put back automatically.»</p>
+      ${s.authelia.users.map((u) => `<div class="sesrow"><div class="tx"><div class="nm">${esc(u.name)}${u.disabled ? '<span class="tag">«disabled»</span>' : ''}</div><div class="sub">${esc([u.displayname, u.email].filter(Boolean).join(' · '))}</div></div><button class="btn sm" data-aedit="${esc(s.name)}" data-auser="${esc(u.name)}">«Change»</button></div>
+        <div class="aform" id="af-${esc(s.name)}-${esc(u.name)}" hidden>
+          <label>«Username»<input name="new_name" value="${esc(u.name)}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label>«New password» <span class="muted">(«empty = keep)»</span><input name="password" type="password" autocomplete="new-password"></label>
+          <label>«New password again»<input name="password2" type="password" autocomplete="new-password"></label>
+          <label>«Console password» <span class="muted">(«to confirm)»</span><input name="console_password" type="password" autocomplete="current-password"></label>
+          <div class="acts" style="margin:6px 0 0"><button class="btn pri" data-asave="${esc(s.name)}" data-auser="${esc(u.name)}">«Save»</button><button class="btn" data-aedit="${esc(s.name)}" data-auser="${esc(u.name)}">«Cancel»</button></div>
+        </div>`).join('')}
+    </div>`).join('');
+}
+async function autheliaSave(btn) {
+  const server = btn.dataset.asave, user = btn.dataset.auser;
+  const f = $(`#af-${CSS.escape(server)}-${CSS.escape(user)}`);
+  const v = (n) => f.querySelector(`[name=${n}]`).value;
+  const newName = v('new_name').trim(), pw = v('password');
+  if (pw !== v('password2')) { toast('«The two passwords are not the same»'); return; }
+  if (pw && pw.length < 10) { toast('«Choose a password of at least 10 characters»'); return; }
+  if (!pw && newName === user) { toast('«Nothing was changed»'); return; }
+  if (!v('console_password')) { toast('«Enter your console password»'); return; }
+  btn.disabled = true; btn.textContent = '«Busy… (± 20 s)»';
+  try {
+    await api('/api/authelia', { method: 'POST', body: JSON.stringify({ server, user, new_name: newName, password: pw, console_password: v('console_password') }) });
+    toast('«Saved. Log in to Authelia again with your new details.»');
+    f.querySelectorAll('input[type=password]').forEach((i) => { i.value = ''; });
+    await refresh(); renderSecSheet();
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = '«Save»'; }
+}
+async function tfaSetup() {
+  try {
+    const r = await api('/api/2fa/setup', { method: 'POST' });
+    await loadAsset('/vendor/qrcode.js');
+    const qr = qrcode(0, 'M'); qr.addData(r.uri); qr.make();
+    $('#tfa').innerHTML = `
+      <div class="qr">${qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true })}</div>
+      <p class="muted">«Scan the code with your authenticator app. On this phone you can also» <a href="${esc(r.uri)}">«open it in your passwords app»</a> «or copy this key»:</p>
+      <p><code class="secret">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</code></p>
+      <div class="row2"><input id="tfac" inputmode="numeric" autocomplete="one-time-code" placeholder="«Code from the app»" maxlength="8"><button class="btn pri" data-tfa="on">«Turn on»</button></div>`;
+    $('#tfac').focus();
+  } catch (e) { toast(e.message); }
+}
+async function tfaSet(on) {
+  try {
+    await api(on ? '/api/2fa/enable' : '/api/2fa/disable', { method: 'POST', body: JSON.stringify({ code: $('#tfac').value }) });
+    toast(on ? '«Two-factor authentication is on»' : '«Two-factor authentication is off»');
+    S.state.twofa = on; renderSecSheet();
+  } catch (e) { toast(e.message); }
+}
+
+function renderSiteSheet(body) {
+  const x = S.state?.sites.find((y) => y.url === S.sheet.url);
+  if (!x) { body.innerHTML = '<div class="empty">«This site is no longer in the list.»</div>'; return; }
+  const down = x.ts && !x.ok;
+  const key = `s:${x.url}`, isMuted = muted().has(key);
+  const facts = [
+    ['Status', !x.ts ? '«not checked yet»' : down ? (x.error || '«not reachable»') : `«reachable»${x.status ? ` (${x.status})` : ''}`],
+    x.ms != null && ['«Response time»', `${x.ms} ms`],
+    x.uptime != null && ['«Reachable (24 hours)»', `${dec(x.uptime)}%`],
+    ['«Certificate»', x.cert_days != null ? `«valid for» ${plural(x.cert_days, '«day»', '«days»')}` : x.url.startsWith('https') ? '«unknown»' : '«no https»'],
+    x.ts && ['«Last check»', ago(x.ts)],
+  ].filter(Boolean);
+  body.innerHTML = `
+    <div class="sheet-h"><div style="min-width:0"><div class="t"><span class="st ${down ? 'bad' : x.ts ? '' : 'off'}"></span>${esc(x.name)}</div><div class="s">${esc(x.url)}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <div class="facts">${facts.map(([l, v]) => `<div class="fact"><span>${l}</span><b title="${esc(v)}">${esc(v)}</b></div>`).join('')}</div>
+    <div class="muted" style="font-size:12.5px">«Last 24 hours, per half hour»</div>
+    <div class="strip">${(x.bars || []).map((b) => `<i class="${b === null ? 'none' : b ? '' : 'down'}"></i>`).join('')}</div>
+    <div class="acts" style="margin-top:10px">
+      <a class="btn pri" href="${esc(x.url)}" target="_blank" rel="noopener">«Open site ↗»</a>
+      <button class="btn" data-mute="${esc(key)}" data-on="${isMuted ? 0 : 1}">${isMuted ? '«Show alerts again»' : '«Ignore alerts»'}</button>
+      <button class="btn danger" data-sitedel="${esc(x.url)}">«Remove from list»</button>
+    </div>`;
+}
+
+async function loadLogs(toBottom) {
+  const sh = S.sheet; if (!sh || sh.kind !== 'c') return;
+  try {
+    const r = await api(`/api/logs?server=${encodeURIComponent(sh.server)}&id=${encodeURIComponent(sh.id)}`);
+    if (S.sheet !== sh) return;
+    const el = $('#sheet .logs');
+    const atBottom = el && el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    sh.lines = r.data; drawLogs(toBottom || atBottom);
+  } catch (e) { const el = $('#sheet .logs'); if (el && !sh.lines) el.textContent = e.message; }
+}
+function drawLogs(toBottom) {
+  const el = $('#sheet .logs'); const sh = S.sheet; if (!el || !sh?.lines) return;
+  const f = sh.filter.toLowerCase();
+  const lines = sh.lines.filter((l) => !f || l.t.toLowerCase().includes(f));
+  const mark = (t) => { const e = esc(t); if (!f) return e; const ef = esc(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return e.replace(new RegExp(ef, 'gi'), (m) => `<mark>${m}</mark>`); };
+  el.innerHTML = lines.length ? lines.map((l) => {
+    const m = l.t.match(/^(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d))\.\d+Z\s?(.*)$/);
+    const ts = m ? new Date(m[1] + 'Z').toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+    return `<div class="${l.s === 'err' ? 'e' : ''}">${ts ? `<span class="ts">${ts}</span>  ` : ''}${mark(m ? m[3] : l.t)}</div>`;
+  }).join('') : '<span class="ts">«No lines»' + (f ? ' «with this search term»' : '') + '.</span>';
+  if (toBottom) el.scrollTop = el.scrollHeight;
+  el.onscroll?.();
+}
+async function doAction(act, btn) {
+  const s = S.state.servers.find((x) => x.name === S.sheet.server);
+  const c = s?.containers.find((x) => x.id === S.sheet.id); if (!c) return;
+  const words = { restart: ['«Restart|b»', '«Restarting…»', '«restarted»'], stop: ['«Stop|b»', '«Stopping…»', '«stopped»'], start: ['«Start|b»', '«Starting…»', '«started|b»'] }[act];
+  if (act !== 'start' && !confirm(`«${words[0]} ${c.name} on ${s.name}?»`)) return;
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = words[1];
+  try {
+    await api('/api/action', { method: 'POST', body: JSON.stringify({ server: s.name, id: c.id, action: act }) });
+    toast(`${c.name} is ${words[2]}`);
+    setTimeout(() => { refresh(); loadLogs(true); }, 1500);
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = label; }
+}
+async function setMute(key, on) {
+  try {
+    await api('/api/mute', { method: 'POST', body: JSON.stringify({ key, on }) });
+    toast(on ? '«Alerts for this are now ignored»' : '«Alerts are shown again»');
+    await refresh();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- pushmeldingen
+function pushBanner() {
+  if (!['off', 'install'].includes(S.push) || store.get('pushHide', false)) return '';
+  return `<div class="card pushban"><div class="pb-i">🔔</div><div class="tx"><b>«Get a notification when something goes wrong»</b><span>${S.push === 'install'
+    ? '«Add the dashboard to your home screen first (Share → Add to Home Screen) and open it there.»'
+    : '«Even when the dashboard is closed. You can always turn it off through ⋯.»'}</span>
+    <div class="pb-b">${S.push === 'off' ? '<button class="btn pri" data-pushon>«Turn on»</button>' : ''}<button class="btn" data-pushhide>«Not now»</button></div></div></div>`;
+}
+const isIos = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let installEv = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; S.install = true; });
+addEventListener('appinstalled', () => { S.install = false; });
+if (isIos && !standalone && isSecureContext) S.install = true;
+async function installApp() {
+  if (!installEv) { toast('«Tap Share, then Add to Home Screen»'); return; }
+  installEv.prompt(); const r = await installEv.userChoice; if (r.outcome === 'accepted') S.install = false; installEv = null;
+}
+async function pushInit() {
+  if (!window.isSecureContext) { S.push = 'insecure'; return; }
+  if (!('serviceWorker' in navigator)) { S.push = 'unsupported'; return; }
+  try { await navigator.serviceWorker.register('/sw.js'); } catch (e) { S.push = 'unsupported'; return; }
+  navigator.serviceWorker.onmessage = (e) => { if (e.data?.go) { const h = new URL(e.data.go).hash; if (location.hash !== h) location.hash = h; else render(); } };
+  if (!('PushManager' in window) || !('Notification' in window)) { S.push = isIos && !standalone ? 'install' : 'unsupported'; return; }
+  if (Notification.permission === 'denied') { S.push = 'denied'; return; }
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  S.push = sub && Notification.permission === 'granted' ? 'on' : 'off';
+  if (sub) api('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), label: deviceLabel() }) }).catch(() => {});
+}
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : '«device»';
+}
+function b64ToBytes(s) {
+  const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+async function pushOn() {
+  if (S.push === 'install') { toast('«Add the dashboard to your home screen first and open it there»'); return; }
+  try {
+    const k = await api('/api/push/key');
+    if (!k.key) throw new Error(k.error || '«Notifications are not available on the dashboard»');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { S.push = perm === 'denied' ? 'denied' : 'off'; toast('«No permission for notifications»'); render(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k.key) });
+    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), label: deviceLabel() }) });
+    S.push = 'on'; S.shell = null; render();
+    toast('«Notifications are on»');
+    pushTest();
+  } catch (e) { toast(e.message || '«Turning it on failed»'); }
+}
+async function pushOff() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) { await api('/api/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {}); await sub.unsubscribe(); }
+    S.push = 'off'; S.shell = null; render(); toast('«Notifications are off on this device»');
+  } catch (e) { toast(e.message); }
+}
+async function pushTest() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    await api('/api/push/test', { method: 'POST', body: JSON.stringify({ endpoint: sub?.endpoint }) });
+    toast('«Test notification sent»');
+  } catch (e) { toast(e.message); }
+}
+function setBadge(n) {
+  try { if ('setAppBadge' in navigator) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
+}
+
+// ---------- console
+const C = { term: null, fit: null, ws: null, server: null, pw: null, ctrl: false };
+const KEYS = [['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl', null], ['^C', '\x03'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'],
+  ['«Paste»', 'paste'], ['«Copy|b»', 'copy'], ['|', '|'], ['~', '~'], ['/', '/'], ['-', '-'], ['^D', '\x04'], ['^L', '\x0c']];
+function loadAsset(src, css) {
+  return new Promise((ok, bad) => {
+    if (document.querySelector(`[data-asset="${src}"]`)) return ok();
+    const el = css ? Object.assign(document.createElement('link'), { rel: 'stylesheet', href: src }) : Object.assign(document.createElement('script'), { src });
+    el.dataset.asset = src; el.onload = ok; el.onerror = () => { el.remove(); bad(new Error('«Could not load the terminal»')); };
+    document.head.appendChild(el);
+  });
+}
+function openConsole(server) {
+  closeConsole(true);
+  C.server = server; C.pw = null; C.ctrl = false;
+  const el = document.createElement('div'); el.className = 'term-back'; el.id = 'term';
+  el.innerHTML = `
+    <div class="term-h"><div class="tt"><b>Console</b><span>${esc(server)} · «root»</span></div><span class="tstat" id="tstat"></span><button class="btn" id="trec" hidden>«Again»</button><button class="x" data-tclose aria-label="«Close»">×</button></div>
+    <form class="term-pw" id="tpw">
+      <div class="lock">🔒</div>
+      <b>«Console password»</b>
+      <p>«This gives you full root access to ${esc(server)}.»</p>
+      <input class="vh" type="text" name="username" value="console" autocomplete="username" tabindex="-1" aria-hidden="true">
+      <input type="password" id="tpwi" name="password" placeholder="«Console password»" autocomplete="current-password" required>
+      <button class="btn" type="submit">«Open»</button>
+      <p class="err" id="tpwe"></p>
+    </form>
+    <div class="tbox" id="tbox" hidden></div>
+    <div class="keys" id="tkeys" hidden>${KEYS.map(([l], i) => `<button type="button" data-k="${i}">${l}</button>`).join('')}</div>`;
+  document.body.appendChild(el);
+  document.body.style.overflow = 'hidden';
+  if (!history.state?.term) history.pushState({ term: true }, '');
+  fitViewport();
+  $('#tpw').onsubmit = (e) => { e.preventDefault(); C.pw = $('#tpwi').value; connectConsole(); };
+  $('#trec').onclick = () => connectConsole();
+  // pointerdown houdt het toetsenbord open; de actie zelf op click (nodig voor het klembord op iPhone)
+  $('#tkeys').addEventListener('pointerdown', (e) => { if (e.target.closest('[data-k]')) e.preventDefault(); });
+  $('#tkeys').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const [label, seq] = KEYS[+b.dataset.k];
+    if (label === 'Ctrl') { C.ctrl = !C.ctrl; b.classList.toggle('on', C.ctrl); }
+    else if (seq === 'paste') termPaste();
+    else if (seq === 'copy') termCopy();
+    else sendInput(seq, true);
+    C.term?.focus();
+  });
+  // eerst proberen zonder wachtwoord: misschien heeft dit apparaat het onlangs al ingevuld
+  $('#tpw').hidden = true; C.pw = ''; connectConsole();
+}
+function closeConsole(fromNav) {
+  const el = $('#term'); if (!el) return;
+  const ws = C.ws; C.ws = null;
+  try { ws?.close(); } catch (e) {}
+  try { C.term?.dispose(); } catch (e) {}
+  C.term = null; C.fit = null; C.pw = null;
+  el.remove(); document.body.style.overflow = '';
+  if (!fromNav && history.state?.term) history.back();
+}
+function fitViewport() {
+  const el = $('#term'); if (!el) return;
+  const vv = window.visualViewport;
+  el.style.height = (vv ? vv.height : innerHeight) + 'px';
+  el.style.transform = vv && vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
+  try { C.fit?.fit(); } catch (e) {}
+}
+window.visualViewport?.addEventListener('resize', fitViewport);
+window.visualViewport?.addEventListener('scroll', fitViewport);
+window.addEventListener('resize', fitViewport);
+function setTStat(text, cls) { const t = $('#tstat'); if (t) { t.textContent = text; t.className = 'tstat ' + (cls || ''); } }
+function termMsg(msg, bad) {
+  if (C.term) C.term.write(`\r\n\x1b[${bad ? '31' : '33'}m${msg}\x1b[0m\r\n`);
+  else { const e = $('#tpwe'); if (e) e.textContent = msg; }
+}
+function wsSend(obj) { if (C.ws?.readyState === 1) C.ws.send(JSON.stringify(obj)); }
+const enc = new TextEncoder();
+function sendInput(d, fromKey) {
+  if (C.ctrl && d.length === 1) {
+    const c = d.toUpperCase().charCodeAt(0);
+    if (c >= 64 && c <= 95) d = String.fromCharCode(c - 64);
+    C.ctrl = false; document.querySelectorAll('#tkeys button').forEach((b) => b.classList.remove('on'));
+  }
+  if (C.ws?.readyState === 1) C.ws.send(enc.encode(d));
+}
+async function termPaste() {
+  let text = null;
+  try { text = await navigator.clipboard.readText(); } catch (e) {}
+  if (text == null) text = prompt('«Paste here what you want to put in the console»:');
+  if (!text) { if (text === '') toast('«The clipboard is empty»'); return; }
+  C.term?.paste(text);
+}
+function lastOutputLine() {
+  const b = C.term?.buffer.active; if (!b) return '';
+  let y = b.baseY + b.cursorY - 1;
+  while (y >= 0) {
+    let line = b.getLine(y), text = line.translateToString(true);
+    while (line.isWrapped && y > 0) { y--; line = b.getLine(y); text = line.translateToString(true) + text; }
+    if (text.trim()) return text.trim();
+    y--;
+  }
+  return '';
+}
+async function termCopy() {
+  const sel = C.term?.getSelection();
+  const text = sel || lastOutputLine();
+  if (!text) { toast('«Nothing to copy»'); return; }
+  try { await navigator.clipboard.writeText(text); toast(sel ? '«Selection copied»' : '«Last line copied»'); }
+  catch (e) { prompt('«Automatic copying failed. Copy it here»:', text); }
+}
+async function connectConsole() {
+  $('#trec').hidden = true;
+  setTStat('«connecting…»');
+  let r;
+  try {
+    r = await api('/api/console/open', { method: 'POST', body: JSON.stringify({ server: C.server, password: C.pw }) });
+  } catch (e) {
+    if (!C.pw && e.data?.need_password) { $('#tpw').hidden = false; setTStat(''); setTimeout(() => $('#tpwi')?.focus(), 60); return; }
+    if (!$('#tpw').hidden) { $('#tpwe').textContent = e.message; setTStat(''); C.pw = null; $('#tpwi').select(); return; }
+    termMsg(e.message, true); setTStat('«not connected»', 'bad'); $('#trec').hidden = false; return;
+  }
+  try { await Promise.all([loadAsset('/vendor/xterm.css', true), loadAsset('/vendor/xterm.js'), loadAsset('/vendor/addon-fit.js')]); }
+  catch (e) { termMsg(e.message, true); return; }
+  if (!$('#term')) return;
+  $('#tpw').hidden = true; $('#tbox').hidden = false; $('#tkeys').hidden = false;
+  if (!C.term) {
+    C.term = new Terminal({
+      cursorBlink: true, scrollback: 5000, fontSize: innerWidth < 600 ? 12.5 : 14,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+      theme: { background: '#0b1015', foreground: '#d6dee6', cursor: '#3cbf98', cursorAccent: '#0b1015', selectionBackground: 'rgba(111,142,255,.35)' },
+    });
+    C.fit = new FitAddon.FitAddon(); C.term.loadAddon(C.fit);
+    C.term.open($('#tbox'));
+    C.term.onData((d) => sendInput(d));
+    C.term.onResize(({ cols, rows }) => wsSend({ type: 'resize', cols, rows }));
+  } else C.term.write('«\r\n\x1b[90m— reconnecting —\x1b[0m\r\n»');
+  fitViewport();
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/console/ws?ticket=${encodeURIComponent(r.ticket)}`);
+  ws.binaryType = 'arraybuffer'; C.ws = ws;
+  ws.onopen = () => wsSend({ type: 'resize', cols: C.term.cols, rows: C.term.rows });
+  ws.onmessage = (e) => {
+    if (typeof e.data !== 'string') { C.term?.write(new Uint8Array(e.data)); return; }
+    let m = {}; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.type === 'ready') { setTStat('«connected»', 'ok'); wsSend({ type: 'resize', cols: C.term.cols, rows: C.term.rows }); C.term.focus(); }
+    else if (m.type === 'status') termMsg(m.msg);
+    else if (m.type === 'error') { termMsg(m.msg, true); setTStat('«error»', 'bad'); }
+    else if (m.type === 'exit') termMsg('«Session ended.»');
+  };
+  ws.onclose = () => {
+    if (C.ws !== ws) return;
+    C.ws = null;
+    setTStat('«not connected»', 'bad'); $('#trec').hidden = false;
+  };
+}
+window.addEventListener('popstate', () => { if ($('#term') && !history.state?.term) closeConsole(true); });
+
+// ---------- klikken (één luisteraar voor alles)
+document.addEventListener('click', (e) => {
+  if (e.target.closest('a[href]')) return;  // linkjes gewoon laten openen
+  if (e.target.closest('[data-saveq]')) return saveQuiet();
+  const lg = e.target.closest('[data-lang]'); if (lg) return api('/api/settings', { method: 'POST', body: JSON.stringify({ lang: lg.dataset.lang }) }).then(() => location.reload()).catch((err) => toast(err.message));
+  if (e.target.closest('[data-selfup]')) return startJob(S.state.servers.find((x) => x.local).name, 'deploy', 'pulsr');
+  if (e.target.closest('[data-siteadd]')) { const u = (prompt('«Address of the site, for example https://example.com»') || '').trim(); if (u) saveSite({ url: u }, '«Added, the first check follows right away»'); return; }
+  const sd = e.target.closest('[data-sitedel]'); if (sd) { if (confirm('«Remove this site from the list?»')) saveSite({ url: sd.dataset.sitedel, remove: true }, '«Removed»').then((ok) => ok && closeSheet()); return; }
+  const m2 = e.target.closest('[data-m2]'); if (m2) return (m2.dataset.m2 === 'pushtest' ? pushTest() : (S.push === 'on' ? pushOff() : pushOn())).then(() => renderSetSheet());
+  const cb = e.target.closest('[data-console]'); if (cb) { if (S.sheet?.kind === 'fix') closeSheet(true); return openConsole(cb.dataset.console); }
+  const srv = () => S.sheet?.server || currentTab().slice(4);
+  const dp = e.target.closest('[data-deploy]'); if (dp) { e.stopPropagation(); return startJob(srv(), 'deploy', dp.dataset.deploy); }
+  const jb = e.target.closest('[data-job]'); if (jb) { e.stopPropagation(); return startJob(srv(), jb.dataset.job, ''); }
+  const sc = e.target.closest('[data-scan]'); if (sc) return startJob(sc.dataset.scan, 'scan', '');
+  const sm = e.target.closest('[data-smart]'); if (sm) return startJob(sm.dataset.smart, 'smart', '');
+  const ig = e.target.closest('[data-img]'); if (ig) return startJob(S.sheet.server, ig.dataset.img, ig.dataset.c);
+  const lse = e.target.closest('[data-lsearch]'); if (lse) return openSheet('ls', lse.dataset.lsearch);
+  const lso = e.target.closest('[data-lsopen]'); if (lso) { const srvn = S.sheet.server, q = S.lsq; openSheet('c', srvn, lso.dataset.lsopen); S.sheet.filter = q; const lf = $('#lf'); if (lf) lf.value = q; return; }
+  if (e.target.closest('[data-showlocal]')) { S.showLocal = !S.showLocal; render(); return; }
+  if (e.target.closest('[data-tshelp]')) return openTsHelp();
+  const fx = e.target.closest('[data-fixid]'); if (fx && S.fixes[fx.dataset.fixid]) return openFix(S.fixes[fx.dataset.fixid]);
+  const fo = e.target.closest('[data-fold]');
+  if (fo && !e.target.closest('button, a')) { S.fold[fo.dataset.fold] = !(S.fold[fo.dataset.fold] ?? false); store.set('fold', S.fold); render(); return; }
+  const ag = e.target.closest('[data-ag]'); if (ag) { if (ag.dataset.ag !== 'ts') e.preventDefault(); return appGroupAction(ag); }
+  const rbk = e.target.closest('[data-rollback]'); if (rbk) { e.stopPropagation(); return startJob(srv(), 'rollback', rbk.dataset.rollback); }
+  if (e.target.closest('[data-savelab]')) return saveLabels();
+  const cr = e.target.closest('[data-crem]');
+  if (cr) {
+    document.querySelectorAll('[data-crem]').forEach((b) => b.classList.toggle('on', b === cr));
+    $('#cremf').hidden = false; $('#cremp').focus();
+    $('#crems').onclick = async () => {
+      try {
+        await api('/api/console/remember', { method: 'POST', body: JSON.stringify({ mode: cr.dataset.crem, password: $('#cremp').value }) });
+        toast('«Saved»'); renderSecSheet();
+      } catch (err) { toast(err.message); $('#cremp').select(); }
+    };
+    return;
+  }
+  const wk = e.target.closest('[data-weekly]'); if (wk) return saveWeekly(wk.dataset.weekly);
+  const hbb = e.target.closest('[data-hb]'); if (hbb) return saveHeartbeat(hbb.dataset.hb === 'off');
+  const rp = e.target.closest('[data-rproj]'); if (rp) {
+    const server = srv(), project = rp.dataset.rproj;
+    if (!confirm(`«Restart all containers of ${project} on ${server}?»`)) return;
+    rp.disabled = true;
+    return api('/api/action', { method: 'POST', body: JSON.stringify({ server, action: 'restart_project', project }) })
+      .then(() => { toast(`${project} «is restarted»`); refresh(); }).catch((err) => { toast(err.message); rp.disabled = false; });
+  }
+  const au = e.target.closest('[data-auto]'); if (au) {
+    const on = au.dataset.on === '1';
+    return api('/api/auto', { method: 'POST', body: JSON.stringify({ server: srv(), project: au.dataset.auto, on }) })
+      .then(() => { toast(on ? '«Will be updated automatically from now on as soon as there is something new»' : '«Automatic updates are off»'); refresh(); }).catch((err) => toast(err.message));
+  }
+  const ae = e.target.closest('[data-aedit]'); if (ae) { const f = $(`#af-${CSS.escape(ae.dataset.aedit)}-${CSS.escape(ae.dataset.auser)}`); if (f) { f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); } return; }
+  const as = e.target.closest('[data-asave]'); if (as) return autheliaSave(as);
+  const tf = e.target.closest('[data-tfa]'); if (tf) return tf.dataset.tfa === 'setup' ? tfaSetup() : tfaSet(tf.dataset.tfa === 'on');
+  const rv = e.target.closest('[data-revoke]'); if (rv) {
+    return api('/api/sessions/revoke', { method: 'POST', body: JSON.stringify({ id: rv.dataset.revoke }) })
+      .then(() => { toast('«Logged out»'); renderSecSheet(); }).catch((err) => toast(err.message));
+  }
+  if (e.target.closest('[data-tclose]')) return closeConsole();
+  if (e.target.closest('[data-pushon]')) return pushOn();
+  if (e.target.closest('[data-pushhide]')) { store.set('pushHide', true); S.shell = null; return render(); }
+  if (e.target.closest('[data-attnmore]')) { S.attnAll = !S.attnAll; render(); return; }
+  const t = e.target.closest('[data-pr],[data-sheet],[data-chip],[data-range],[data-more],[data-showmuted],[data-close],[data-act],[data-mute]');
+  if (!t) return;
+  if (t.dataset.pr != null) {
+    const p = problems(S.state)[+t.dataset.pr]; if (!p) return;
+    if (p.go.fix) openFix(p);
+    else if (p.go.sheet) openSheet(...p.go.sheet);
+    else if (p.go.tab) location.hash = hashFor(p.go.tab);
+  } else if (t.dataset.sheet) {
+    if (t.dataset.sheet === 'c') openSheet('c', t.dataset.s, t.dataset.c);
+    else if (t.dataset.sheet === 's') openSheet('s', t.dataset.u);
+    else openSheet(t.dataset.sheet, t.dataset.s, t.dataset.t);
+  } else if (t.dataset.chip) {
+    const name = currentTab().slice(4); S.filter[name] = t.dataset.chip; fillContainers(name);
+  } else if (t.dataset.range) {
+    const name = currentTab().slice(4); S.ranges[name] = t.dataset.range; store.set('ranges', S.ranges);
+    t.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === t));
+    loadHistory(name);
+  } else if (t.dataset.more) {
+    S.showAll[t.dataset.more] = !S.showAll[t.dataset.more]; fillContainers(t.dataset.more);
+  } else if (t.dataset.showmuted != null) {
+    S.showMuted = true; S.shell = null; render();
+  } else if (t.dataset.close != null) closeSheet();
+  else if (t.dataset.act) doAction(t.dataset.act, t);
+  else if (t.dataset.mute) { if (S.sheet?.kind === 'fix') closeSheet(); setMute(t.dataset.mute, t.dataset.on === '1'); }
+});
+
+// ---------- verversen
+let timer = null, histTimer = null;
+function saveState(st) {
+  try {
+    const slim = { ...st, servers: st.servers.map((x) => ({ ...x, jobs: (x.jobs || []).map(({ log, ...j }) => j) })) };
+    localStorage.setItem('pulsr.state', JSON.stringify(slim));
+  } catch (e) {}
+}
+async function refresh() {
+  try {
+    S.state = await api('/api/state');
+    S.lastOk = Date.now(); S.failed = false; S.stale = false;
+    saveState(S.state);
+    const first = !Object.keys(S.hist).length;
+    render();
+    if (S.sheet && !['sec', 'set', 'add'].includes(S.sheet.kind)) renderSheet();
+    if (first) S.state.servers.forEach((s) => loadHistory(s.name));
+  } catch (e) { S.failed = true; updateLive(); }
+}
+let es = null;
+function live() {
+  if (!('EventSource' in window)) return;
+  try { es?.close(); } catch (e) {}
+  es = new EventSource('/api/stream');
+  es.onmessage = (e) => {
+    try {
+      S.state = JSON.parse(e.data);
+      S.lastOk = Date.now(); S.failed = false; S.stale = false; S.live = true;
+      render();
+      if (S.sheet && !['sec', 'set', 'add'].includes(S.sheet.kind)) renderSheet();
+      clearTimeout(es._save); es._save = setTimeout(() => saveState(S.state), 3000);
+    } catch (err) {}
+  };
+  es.onerror = () => { S.live = false; };
+}
+function start() {
+  clearInterval(timer); clearInterval(histTimer);
+  root.innerHTML = ''; S.shell = null;
+  // eerst de laatst bekende stand tonen, zodat de app meteen iets laat zien
+  const cached = store.get('state', null);
+  if (cached && !S.state) { S.state = cached; S.stale = true; render(); }
+  refresh();
+  live();
+  pushInit().then(() => { S.shell = null; render(); });
+  timer = setInterval(() => { if (!document.hidden && !S.live) refresh(); }, 5000);
+  setInterval(() => {
+    const busy = S.state?.servers.some((s) => (s.jobs || []).some((j) => j.status === 'running'));
+    if (busy && !document.hidden && !S.live) refresh();
+  }, 2000);
+  histTimer = setInterval(() => { if (!document.hidden) S.state?.servers.forEach((s) => loadHistory(s.name)); }, 60000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !S.state) return;
+  refresh();
+  if (!es || es.readyState === 2) live();  // na slapen van de telefoon opnieuw verbinden
+});
+let rz = null;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const t = currentTab(); if (t.startsWith('srv:')) drawChart(t.slice(4)); }, 100); });
+
+// omlaag trekken om te verversen (vooral handig als app op het beginscherm)
+(() => {
+  let y0 = null, dy = 0;
+  addEventListener('touchstart', (e) => { y0 = scrollY <= 0 && !S.sheet && !$('#term') && !$('.menu') ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    const p = $('#ptr'); if (!p) return;
+    p.style.transform = `translate(-50%, ${Math.min(dy, 110) * 0.7 - 50}px) rotate(${dy * 3}deg)`;
+    p.classList.toggle('ready', dy > 90);
+  }, { passive: true });
+  addEventListener('touchend', async () => {
+    const p = $('#ptr'); if (y0 == null || !p) return;
+    y0 = null;
+    if (dy > 90) {
+      p.classList.add('spin'); p.style.transform = 'translate(-50%, 18px)';
+      tl.at = 0;
+      await refresh(); S.state?.servers.forEach((x) => loadHistory(x.name));
+    }
+    p.classList.remove('spin', 'ready'); p.style.transform = '';
+  });
+})();
+
+function showLogin() {
+  try { es?.close(); } catch (e) {} es = null; S.live = false;
+  clearInterval(timer); clearInterval(histTimer); closeSheet(true);
+  S.state = null; S.shell = null;
+  root.innerHTML = `<div class="login"><form id="lg">
+    <img src="/apple-touch-icon.png" alt="">
+    <h1>Pulsr</h1><p>«Log in to see the load, containers and sites.»</p>
+    <input type="text" id="user" placeholder="«Username»" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus style="margin-bottom:10px">
+    <input type="password" id="pw" placeholder="«Password»" autocomplete="current-password">
+    <input type="text" id="code" placeholder="«Code from your authenticator app»" inputmode="numeric" autocomplete="one-time-code" maxlength="8" hidden style="margin-top:10px">
+    <button type="submit">«Log in»</button><p class="err" id="lgerr" style="margin-top:12px"></p></form></div>`;
+  $('#lg').onsubmit = async (e) => {
+    e.preventDefault();
+    const code = $('#code').hidden ? undefined : $('#code').value;
+    try { const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ user: $('#user').value, password: $('#pw').value, code }) }); r.must_change ? showChange($('#pw').value) : start(); }
+    catch (err) {
+      $('#lgerr').textContent = err.message;
+      if (err.data?.need_code) { $('#code').hidden = false; $('#code').value = ''; $('#code').focus(); }
+    }
+  };
+}
+
+// eerste keer inloggen met het standaardwachtwoord: eerst een eigen wachtwoord kiezen
+function showChange(current) {
+  if ($('#chg')) return;
+  try { es?.close(); } catch (e) {} es = null; S.live = false;
+  clearInterval(timer); clearInterval(histTimer); closeSheet(true);
+  S.state = null; S.shell = null;
+  root.innerHTML = `<div class="login"><form id="chg" class="aform">
+    <img src="/apple-touch-icon.png" alt="">
+    <h1>«Choose your own password»</h1><p>«You logged in with the default password. Anyone can guess that one, so choose your own first.»</p>
+    ${accFields('admin', current == null)}
+    <button type="submit">«Save and continue»</button><p class="err" style="margin-top:12px"></p></form></div>`;
+  $('#chg').onsubmit = (e) => saveAccount(e, start, current);
+}
+
+(async () => {
+  try { const me = await (await fetch('/api/me')).json(); me.must_change ? showChange() : me.ok ? start() : showLogin(); } catch (e) { showLogin(); }
+})();
+</script>
+</body>
+</html>

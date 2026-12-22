@@ -1,0 +1,27 @@
+# The agent, for every other server. Sends its measurements to the dashboard; no port has to be open here.
+name: pulsr
+services:
+  agent:
+    build: .
+    image: pulsr:local
+    container_name: pulsr-agent
+    restart: unless-stopped
+    stop_grace_period: 3s
+    network_mode: host
+    environment:
+      - PULSR_MODE=agent
+      - PULSR_NAME=${PULSR_NAME:-}
+      - PULSR_LANG=${PULSR_LANG:-en}
+      - PULSR_TZ=${PULSR_TZ:-}
+      - PULSR_URL=${PULSR_URL:?run "sudo pulsr setup" first}
+      - PULSR_TOKEN=${PULSR_TOKEN:?run "sudo pulsr setup" first}
+      - PULSR_ALLOW_ACTIONS=${PULSR_ALLOW_ACTIONS:-1}
+      - PULSR_CONSOLE=${PULSR_CONSOLE:-0}              # 1 = root console in the browser for this server
+      - PULSR_FOLLOW=${PULSR_FOLLOW:-1}                # 1 = update along with the dashboard
+      - PULSR_INTERVAL=${PULSR_INTERVAL:-3}
+      - PULSR_COMMIT=${PULSR_COMMIT:-}
+      - PULSR_DIR=${PULSR_DIR:-/opt/pulsr}
+    volumes:
+      - ./data:/data
+      - /:/host:${PULSR_HOST_MOUNT:-ro,rslave}
+      - /var/run/docker.sock:/var/run/docker.sock

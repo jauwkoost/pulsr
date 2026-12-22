@@ -1,0 +1,147 @@
+# Pulsr
+
+**English** · [Nederlands](README.nl.md)
+
+One page that keeps an eye on all your Linux servers. You install it with one command, answer a few questions, and Pulsr finds out by itself what is running.
+
+![Pulsr overview](docs/overview.png)
+
+## Install
+
+On the server that gets the dashboard:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jauwkoost/pulsr/main/install.sh | sudo bash
+```
+
+The installer asks for:
+
+1. The language: English or Dutch
+2. Whether you have more than one server, and what this server is called
+3. A username and password (press Enter for `admin` / `admin`)
+4. The port, and whether you want to connect a domain
+5. Whether to allow a root console in the browser, and automatic updates
+
+At the end you see the address. **Log in right away if you kept `admin` / `admin`:** Pulsr then makes you choose your own password before it shows anything. Until you do, anyone who can reach the address can do that instead of you.
+
+You need a Linux server with root access. Git, curl and Docker are installed if they are missing. System updates from the dashboard work on Debian and Ubuntu; the rest works on other distributions too.
+
+## What Pulsr finds by itself
+
+- **Load**: processor, memory, network and the heaviest processes
+- **Storage**: every connected disk, a forecast of when it will be full, and disk health (SMART)
+- **Apps**: all Docker containers and compose projects, with logs, restart and update buttons
+- **Websites**: domains from Caddy, nginx, Apache, Traefik and Nginx Proxy Manager, checked every minute, including the certificate
+- **Services**: running systemd services, with an alert when one fails
+- **Security**: open ports, firewall, SSH settings, fail2ban, failed logins, pending updates
+
+You can add other websites under **Sites → Add site**.
+
+## More than one server
+
+The first server gets the dashboard. Every other server gets a small agent that connects to the dashboard, so no port has to be open there.
+
+1. If the servers are not on the same network, [connect a domain](#connect-a-domain) first. The connection is then encrypted.
+2. In Pulsr, open **⋯ → Add server** and copy the command. On the server itself, `sudo pulsr add-server` shows the same command.
+3. Log in to the other server with SSH, paste the command and answer the questions.
+
+The server appears in the dashboard within a minute. Repeat this for every server.
+
+## Connect a domain
+
+```sh
+sudo pulsr domain
+```
+
+Pulsr takes you through the steps:
+
+1. Add an **A record** at your DNS provider that points, for example, `pulsr.example.com` to the IP address Pulsr shows. Pulsr checks whether it works.
+2. Is the server at home? Then forward ports **80** and **443** in your router to this server.
+3. Pulsr looks at which web server you use:
+
+| On your server | What happens |
+|---|---|
+| Nothing yet | Pulsr starts Caddy, which arranges the https certificate |
+| Caddy | Pulsr adds the domain to your Caddyfile, after asking and making a backup |
+| nginx | Pulsr creates a configuration file and can request a certificate with certbot |
+| Nginx Proxy Manager | Pulsr shows exactly what to fill in |
+| Something else | Pulsr shows the address to forward to |
+
+Undo it with `sudo pulsr domain off`.
+
+## Install as an app
+
+Pulsr is a web app: on your phone or computer it opens in its own window, like a normal app. This needs a domain with https.
+
+- **iPhone and iPad**: open Pulsr in Safari, tap **Share**, then **Add to Home Screen**
+- **Android**: open Pulsr in Chrome, tap the menu, then **Install app**
+- **Computer**: click the install icon in the address bar of Chrome or Edge
+
+## Push notifications
+
+Open **⋯ → Turn on notifications** on every device that should get them. On iPhone and iPad, add Pulsr to the home screen first and open it from there.
+
+You get a notification when, for example, a server goes offline, a site is down, a container or service stops, a disk is almost full or a backup is too old, and again when it is solved. A problem has to last about 1.5 minutes first. Under **⋯ → Settings and notifications** you can set quiet hours and a weekly report.
+
+If the server with the dashboard goes down, it cannot send anything itself. For that, connect a free external check, such as healthchecks.io, under **External monitoring** on the same screen.
+
+## Two-factor authentication
+
+1. Open **⋯ → Security and devices** and choose **Set up** under Two-factor authentication
+2. Scan the QR code with an authenticator app, such as Google Authenticator, 1Password or iPhone Passwords
+3. Enter the code to confirm
+
+From then on, logging in takes your password and a code. Lost your phone? Run `sudo pulsr reset-2fa` on the server.
+
+## Update
+
+When there is a new version, the overview shows an **Update** button. You can also run:
+
+```sh
+sudo pulsr update
+```
+
+You only do this on the server with the dashboard. **All other servers follow by themselves**, to exactly the same version. To make it fully automatic: `sudo pulsr auto-update on`.
+
+## Commands
+
+| Command | |
+|---|---|
+| `pulsr status` | what is running and at which address |
+| `pulsr update` | get the latest version |
+| `pulsr auto-update on\|off` | update automatically |
+| `pulsr add-server` | show the command to add a server |
+| `pulsr domain [name\|off]` | connect a domain |
+| `pulsr password` | choose a new username and password |
+| `pulsr reset-2fa` | turn off two-factor authentication |
+| `pulsr console on\|off` | root console in the browser, per server |
+| `pulsr language en\|nl` | change the language |
+| `pulsr logs` / `pulsr restart` | follow the log / restart |
+| `pulsr setup` | go through the questions again |
+| `pulsr uninstall` | remove Pulsr |
+
+Run them with `sudo`.
+
+## Backups and other settings
+
+Pulsr can warn you when a backup is too old. Add it to `/opt/pulsr/data/config.json` on the server where the backup is stored:
+
+```json
+{
+  "backups": [
+    { "name": "My app", "path": "/srv/my-app/backups/*", "max_age_hours": 30 }
+  ]
+}
+```
+
+[config.sample.json](config.sample.json) shows all options. Changes take effect within a minute.
+
+An app is updated with `git pull` and `docker compose up -d --build`. If the folder of an app contains a `pulsr-update.sh`, Pulsr runs that instead.
+
+## Security
+
+- Pulsr has access to Docker and therefore, in practice, to the whole server. The same goes for anyone who can log in. Use a strong password and two-factor authentication.
+- The dashboard can also manage the servers with an agent. Keep the key in the "Add server" command secret, and use https between servers that are not on the same network.
+- The root console is off unless you turn it on, and has its own password.
+- To only watch and never change anything: add `PULSR_ALLOW_ACTIONS='0'` to `/opt/pulsr/.env` and run `sudo pulsr restart`. Agents then no longer update by themselves.
+- Passwords are stored as a hash only. After 6 failed attempts, logging in is blocked for ten minutes.

@@ -1,0 +1,11 @@
+{
+  "sites": [
+    { "name": "My website", "url": "https://example.com" }
+  ],
+  "ignore_sites": [],
+  "auto_sites": true,
+  "backups": [
+    { "name": "My app", "path": "/srv/my-app/backups/*", "max_age_hours": 30 }
+  ],
+  "disks": ["/mnt/media"]
+}
