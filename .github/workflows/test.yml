@@ -1,0 +1,34 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r requirements.txt pyflakes
+      - name: Python
+        run: python -m pyflakes app tests && python -m unittest discover -s tests -v
+      - name: Scripts
+        run: shellcheck -S error install.sh bin/pulsr pulsr-update.sh && bash -n bin/pulsr
+      - name: Firewall
+        run: sudo env PULSR_TEST_FIREWALL=1 "$(which python)" -m unittest tests.test_firewall -v
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, check, back up and remove
+        run: |
+          git checkout -q -B main
+          sudo PULSR_REPO="$PWD/.git" PULSR_BRANCH=main bash install.sh --yes --lang en --name ci
+          curl -fsS http://127.0.0.1:8110/healthz
+          sudo pulsr status
+          sudo pulsr backup /tmp/pulsr.tar.gz
+          sudo docker inspect -f '{{.State.Status}} {{.RestartCount}}' pulsr | grep '^running 0$'

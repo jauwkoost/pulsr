@@ -2,6 +2,8 @@
 
 [English](README.md) · **Nederlands**
 
+[![Tests](https://github.com/jauwkoost/pulsr/actions/workflows/test.yml/badge.svg)](https://github.com/jauwkoost/pulsr/actions/workflows/test.yml) [![Versie](https://img.shields.io/github/v/release/jauwkoost/pulsr?label=versie)](https://github.com/jauwkoost/pulsr/releases) [![Licentie: MIT](https://img.shields.io/badge/licentie-MIT-blue)](LICENSE)
+
 Eén pagina die al je Linux-servers in de gaten houdt. Je installeert het met één opdracht, beantwoordt een paar vragen, en Pulsr zoekt zelf uit wat er draait.
 
 ![Overzicht van Pulsr](docs/overview.png)
@@ -30,7 +32,8 @@ Je hebt een Linux-server met root-toegang nodig. Git, curl en Docker worden geï
 
 - **Belasting**: processor, geheugen, netwerk en de zwaarste processen
 - **Opslag**: elke gekoppelde schijf, een voorspelling wanneer hij vol is, en de schijfgezondheid (SMART)
-- **Apps**: alle Docker-containers en compose-projecten, met logboek en knoppen om te herstarten en bij te werken
+- **Apps**: alle Docker-containers en compose-projecten, met logboek en knoppen om te herstarten en bij te werken. Blijft een container herstarten, dan zie je wat er in het logboek staat
+- **Grote updates**: een waarschuwing als een container naar een nieuwe hoofdversie dreigt te gaan, bijvoorbeeld van 2 naar 3
 - **Websites**: domeinen uit Caddy, nginx, Apache, Traefik en Nginx Proxy Manager, elke minuut gecontroleerd, ook het certificaat
 - **Diensten**: draaiende systemd-diensten, met een melding als er een mislukt
 - **Beveiliging**: open poorten, firewall, SSH-instellingen, fail2ban, mislukte inlogpogingen en updates die klaarstaan
@@ -46,6 +49,8 @@ De eerste server krijgt het dashboard. Elke andere server krijgt een kleine agen
 3. Log met SSH in op de andere server, plak de opdracht en beantwoord de vragen.
 
 Binnen een minuut staat de server in het dashboard. Herhaal dit voor elke server.
+
+Is een server voorgoed weg? Voer daar `sudo pulsr uninstall` uit, open de server na een minuut in Pulsr en kies **Deze server verwijderen**.
 
 ## Een domein koppelen
 
@@ -85,6 +90,18 @@ Je krijgt bijvoorbeeld een melding als een server offline gaat, een site plat li
 
 Valt de server met het dashboard uit, dan kan die zelf niets meer sturen. Koppel daarvoor een gratis externe controle, zoals healthchecks.io, bij **Externe bewaking** op hetzelfde scherm.
 
+### Telegram, ntfy en e-mail
+
+Bij **⋯ → Instellingen en meldingen → Andere meldingen** kun je alles ook via Telegram, ntfy of e-mail krijgen. Pulsr stuurt meteen een testbericht, zodat je weet dat het werkt.
+
+## IP-adressen blokkeren
+
+Open een server en kies **Beveiliging → IP-adressen blokkeren**. Je ziet wie via SSH probeerde in te loggen en blokkeert ze met één tik, op deze server of op allemaal. Je kunt ook zelf een adres of bereik invullen, zoals `203.0.113.0/24`.
+
+Pulsr zet de blokkade in de firewall van de server (iptables), in een eigen lijst. Een geblokkeerd adres kan niet meer bij SSH, websites of apps. Je eigen adres, je eigen netwerk en je servers kun je niet per ongeluk blokkeren. Staan je websites achter een dienst als Cloudflare, dan komen bezoekers binnen via die adressen en houdt dit ze daar niet tegen.
+
+Aanvallers wisselen vaak van adres. Gebruik voor automatische bescherming fail2ban en log alleen in met sleutels; Pulsr laat bij Beveiliging zien hoe.
+
 ## Tweestapsverificatie
 
 1. Open **⋯ → Beveiliging en apparaten** en kies **Instellen** bij Tweestapsverificatie
@@ -92,6 +109,10 @@ Valt de server met het dashboard uit, dan kan die zelf niets meer sturen. Koppel
 3. Vul de code in om te bevestigen
 
 Vanaf dan log je in met je wachtwoord en een code. Telefoon kwijt? Voer `sudo pulsr reset-2fa` uit op de server.
+
+## Iemand laten meekijken
+
+Bij **⋯ → Beveiliging en apparaten → Meekijkaccounts** maak je een account dat alles kan zien maar niets kan wijzigen: geen knoppen, logboeken, console of instellingen.
 
 ## Bijwerken
 
@@ -103,6 +124,8 @@ sudo pulsr update
 
 Dat doe je alleen op de server met het dashboard. **Alle andere servers volgen vanzelf**, naar precies dezelfde versie. Helemaal automatisch: `sudo pulsr auto-update on`.
 
+Je krijgt alleen uitgebrachte versies die door de tests zijn gekomen. Wat er verandert, staat bij de [wijzigingen](CHANGELOG.nl.md).
+
 ## Opdrachten
 
 | Opdracht | |
@@ -113,6 +136,9 @@ Dat doe je alleen op de server met het dashboard. **Alle andere servers volgen v
 | `pulsr add-server` | de opdracht tonen om een server toe te voegen |
 | `pulsr domain [naam\|off]` | een domein koppelen |
 | `pulsr password` | een nieuwe gebruikersnaam en wachtwoord kiezen |
+| `pulsr backup [bestand]` | back-up maken van instellingen en gegevens |
+| `pulsr restore <bestand>` | een back-up terugzetten |
+| `pulsr new-key` | de geheime sleutel tussen je servers vervangen |
 | `pulsr reset-2fa` | tweestapsverificatie uitzetten |
 | `pulsr console on\|off` | root-console in de browser, per server |
 | `pulsr language en\|nl` | de taal wijzigen |
@@ -122,19 +148,19 @@ Dat doe je alleen op de server met het dashboard. **Alle andere servers volgen v
 
 Zet er `sudo` voor.
 
-## Back-ups en andere instellingen
+## Je back-ups in de gaten houden
 
-Pulsr kan waarschuwen als een back-up te oud is. Zet hem in `/opt/pulsr/data/config.json` op de server waar de back-up staat:
+Pulsr kan waarschuwen als een back-up te oud is of een schijf ontbreekt. Open de server, ga naar **Back-ups en schijven** en kies **Instellen**.
 
-```json
-{
-  "backups": [
-    { "name": "Mijn app", "path": "/srv/mijn-app/backups/*", "max_age_hours": 30 }
-  ]
-}
+## Een back-up van Pulsr zelf
+
+```sh
+sudo pulsr backup
 ```
 
-In [config.sample.json](config.sample.json) staan alle opties. Wijzigingen werken binnen een minuut.
+Dit maakt één bestand met alle instellingen, grafieken en logins in `/opt/pulsr/data/backups`. Voor elke update doet Pulsr dit vanzelf en hij bewaart de laatste vijf. Kopieer af en toe een back-up naar een andere computer en bewaar hem veilig: er staan sleutels in. Wil je Pulsr verhuizen, installeer het dan op de nieuwe server en voer `sudo pulsr restore <bestand>` uit.
+
+## Je eigen apps
 
 Een app wordt bijgewerkt met `git pull` en `docker compose up -d --build`. Staat er een `pulsr-update.sh` in de map van een app, dan voert Pulsr die uit.
 
@@ -142,6 +168,12 @@ Een app wordt bijgewerkt met `git pull` en `docker compose up -d --build`. Staat
 
 - Pulsr heeft toegang tot Docker en daarmee in de praktijk tot de hele server. Dat geldt ook voor iedereen die kan inloggen. Gebruik een sterk wachtwoord en tweestapsverificatie.
 - Het dashboard kan ook de servers met een agent beheren. Houd de sleutel in de opdracht van "Server toevoegen" geheim, en gebruik https tussen servers die niet in hetzelfde netwerk staan.
+- Is de sleutel gelekt? Vervang hem met `sudo pulsr new-key`.
 - De root-console staat uit tot je hem aanzet, en heeft een eigen wachtwoord.
 - Alleen kijken en nooit iets wijzigen: zet `PULSR_ALLOW_ACTIONS='0'` in `/opt/pulsr/.env` en voer `sudo pulsr restart` uit. Agents werken zichzelf dan niet meer bij.
 - Wachtwoorden worden alleen versleuteld (als hash) bewaard. Na 6 foute pogingen is inloggen tien minuten geblokkeerd.
+- Een lek gevonden? Zie [SECURITY.md](SECURITY.md).
+
+## Meehelpen
+
+Hulp en vertalingen zijn welkom, zie [CONTRIBUTING.md](CONTRIBUTING.md). Pulsr is beschikbaar onder de [MIT-licentie](LICENSE).

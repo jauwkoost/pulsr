@@ -3,3 +3,7 @@ data
 .env*
 **/__pycache__
 README*
+.github
+tests
+docs
+*.md

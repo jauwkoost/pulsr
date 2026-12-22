@@ -1,0 +1,25 @@
+# Wijzigingen
+
+[English](CHANGELOG.md)
+
+## 1.0.0
+
+De eerste officiële versie.
+
+**Nieuw**
+- IP-adressen blokkeren in de firewall, op één server of op allemaal, direct vanuit de lijst met mislukte SSH-logins
+- Servers die offline gaan blijven zichtbaar, ook na een herstart van het dashboard, en je kunt ze verwijderen
+- Blijft een container herstarten, dan toont Pulsr wat er in het logboek staat
+- Waarschuwing als er een grote nieuwe versie van een container klaarstaat (bijvoorbeeld van 2 naar 3)
+- Back-ups en schijven instellen op het scherm in plaats van in een bestand
+- Meldingen via Telegram, ntfy en e-mail
+- Meekijkaccounts
+- `pulsr backup` en `pulsr restore`; voor elke update wordt vanzelf een back-up gemaakt
+- `pulsr new-key` vervangt de geheime sleutel tussen je servers
+- Wat er nieuw is, zichtbaar bij de updateknop
+
+**Gewijzigd**
+- Pulsr volgt nu uitgebrachte versies in plaats van elke wijziging
+- Updates halen een kant-en-klaar image op en hoeven niet meer op je server gebouwd te worden
+- `pulsr update` en `pulsr restart` werken ook vanuit de console in Pulsr
+- De balken op de telefoon blijven op hun plek na gebruik van het toetsenbord

@@ -29,34 +29,40 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
+import blocklist
+import channels
 import console as con
 import discover
 import lang as i18n
+import registry
 import system as sysm
 from lang import num, tr
 
 MODE = os.environ.get('PULSR_MODE', 'server')
 NAME = os.environ.get('PULSR_NAME') or socket.gethostname()
-HOST_ROOT = os.environ.get('PULSR_HOST_ROOT', '/host')          # de schijf van de server, alleen-lezen gekoppeld
+HOST_ROOT = os.environ.get('PULSR_HOST_ROOT', '/host')          # the disk of the server, mounted read-only
 DOCKER_SOCK = os.environ.get('PULSR_DOCKER_SOCK', '/var/run/docker.sock')
 DATA_DIR = os.environ.get('PULSR_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data'))
 CONFIG_FILE = os.environ.get('PULSR_CONFIG', os.path.join(DATA_DIR, 'config.json'))
-TOKEN = os.environ.get('PULSR_TOKEN', '')                       # gedeeld geheim tussen dashboard en agents
-PUSH_URL = os.environ.get('PULSR_URL', '').rstrip('/')          # agent: adres van het dashboard
+TOKEN = os.environ.get('PULSR_TOKEN', '')                       # shared secret between dashboard and agents
+PUSH_URL = os.environ.get('PULSR_URL', '').rstrip('/')          # agent: address of the dashboard
 LISTEN = os.environ.get('PULSR_LISTEN', '127.0.0.1:8110')
 ALLOW_ACTIONS = os.environ.get('PULSR_ALLOW_ACTIONS', '1') == '1'
-CONSOLE = os.environ.get('PULSR_CONSOLE', '0') == '1'                    # root-console op deze server toestaan
+CONSOLE = os.environ.get('PULSR_CONSOLE', '0') == '1'                    # allow the root console on this server
 INSTALL_DIR = os.environ.get('PULSR_DIR', '/opt/pulsr')
-COMMIT = os.environ.get('PULSR_COMMIT', '')                    # de git-versie van dit image
-FOLLOW = os.environ.get('PULSR_FOLLOW', '1') == '1'            # agent: mee bijwerken met het dashboard
+COMMIT = os.environ.get('PULSR_COMMIT', '')                    # the git version of this image
+FOLLOW = os.environ.get('PULSR_FOLLOW', '1') == '1'            # agent: update along with the dashboard
+DOMAIN = os.environ.get('PULSR_DOMAIN', '')
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'VERSION')) as _f:
+    VERSION = _f.read().strip()
 TZ = os.environ.get('PULSR_TZ') or 'Europe/Amsterdam'
 INSTALL_URL = os.environ.get('PULSR_INSTALL_URL') or 'https://raw.githubusercontent.com/jauwkoost/pulsr/main/install.sh'
 i18n.set_lang(os.environ.get('PULSR_LANG', 'en'))
-PUSH_CONTACT = os.environ.get('PULSR_PUSH_CONTACT', 'https://github.com/jauwkoost/pulsr')  # verplicht voor pushmeldingen, wordt niet gebruikt
+PUSH_CONTACT = os.environ.get('PULSR_PUSH_CONTACT', 'https://github.com/jauwkoost/pulsr')  # required for push notifications, not used
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
-INTERVAL = float(os.environ.get('PULSR_INTERVAL', '3'))  # seconden tussen metingen
-SAMPLE_EVERY = 30     # seconden tussen opgeslagen meetpunten voor de grafieken
+INTERVAL = float(os.environ.get('PULSR_INTERVAL', '3'))  # seconds between measurements
+SAMPLE_EVERY = 30     # seconds between stored points for the charts
 KEEP_DAYS = 8
 
 
@@ -75,11 +81,58 @@ def load_config():
         return {}
 
 
-# ---------------------------------------------------------------- servermetingen
+def save_config(cfg):
+    tmp = CONFIG_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, CONFIG_FILE)
+
+
+def clean_paths(data):
+    """Check the backups and disks that were filled in on the dashboard. Returns the lists for config.json."""
+    def path(v):
+        v = str(v or '').strip()
+        if not v.startswith('/') or len(v) > 300 or re.search(r'[\x00-\x1f]', v) or '..' in v.split('/'):
+            raise ValueError(tr('A path has to start with /: {0}', v[:60] or '…'))
+        return v
+    backups = []
+    for b in list(data.get('backups') or [])[:50]:
+        p = path(b.get('path'))
+        try:
+            hours = max(1, min(8760, int(b.get('max_age_hours') or 30)))
+        except (TypeError, ValueError):
+            hours = 30
+        backups.append({'name': str(b.get('name') or '').strip()[:60] or p, 'path': p, 'max_age_hours': hours})
+    return backups, [path(d) for d in list(data.get('disks') or [])[:50]]
+
+
+SECRET_RE = re.compile(r'(?i)((?:pass(?:word|wd)?|token|secret|api[_-]?key|authorization)[\w-]*["\']?\s*[=:]\s*["\']?(?:bearer\s+)?)[^\s"\',;]+')
+ERROR_RE = re.compile(r"(?i)error|fatal|exception|can't|cannot|could not|failed|denied|refused|missing|invalid|no such|not found|panic")
+
+
+def reason_lines(raw):
+    """The last different log lines, without timestamps, colours and secrets: usually the reason a container stops."""
+    out = []
+    for t in raw:
+        t = re.sub(r'^\d{4}-\d\d-\d\dT\S+\s?', '', t)
+        t = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f]', '', t).strip()
+        t = SECRET_RE.sub(r'\1•••', re.sub(r'://[^\s/@]+@', '://•••@', t))[:300]
+        if t:
+            if t in out:
+                out.remove(t)
+            out.append(t)
+    return out[-6:]
+
+
+def reason_short(lines):
+    return next((x for x in lines or [] if ERROR_RE.search(x)), (lines or [''])[-1])[:160]
+
+
+# ---------------------------------------------------------------- server measurements
 
 class HostStats:
-    """Leest CPU, geheugen, schijf en netwerk uit /proc. In een container zonder eigen limieten
-    zijn /proc/stat, /proc/meminfo en /proc/loadavg die van de server zelf."""
+    """Reads CPU, memory, disk and network from /proc. In a container without limits of its own,
+    /proc/stat, /proc/meminfo and /proc/loadavg are those of the server itself."""
 
     def __init__(self):
         self.prev_cpu = None
@@ -87,10 +140,10 @@ class HostStats:
         self.prev_proc = {}
         self.proc_at = 0
         self.procs = []
-        self.readable = {}   # pad -> (tijd, foutmelding of None)
+        self.readable = {}   # path -> (time, error or None)
         self.probing = set()
 
-    # ---- welke schijven: '/', config.json 'disks', /etc/fstab en echte schijven die gekoppeld zijn
+    # ---- which disks: '/', 'disks' in config.json, /etc/fstab and real disks that are mounted
     @staticmethod
     def disk_paths(root, cfg):
         expected = set(cfg.get('disks', []))
@@ -127,7 +180,7 @@ class HostStats:
         return out, expected
 
     def probe(self, path):
-        """Echt iets lezen van de schijf, in een eigen draad: een kapotte koppeling kan blijven hangen."""
+        """Really read something from the disk, in its own thread: a broken mount can hang."""
         if path in self.probing:
             return
         self.probing.add(path)
@@ -143,7 +196,7 @@ class HostStats:
         threading.Thread(target=run, daemon=True).start()
 
     def processes(self, root):
-        """De zwaarste processen (per programma opgeteld), uit /proc van de server zelf."""
+        """The heaviest processes (added up per program), from /proc of the server itself."""
         now = time.time()
         if now - self.proc_at < 10:
             return self.procs
@@ -161,7 +214,7 @@ class HostStats:
             name, rest = raw[raw.index('(') + 1:raw.rindex(')')], raw[raw.rindex(')') + 2:].split()
             used, rss, start = int(rest[11]) + int(rest[12]), int(rest[21]) * page, rest[19]
             if not rss:
-                continue  # kerneldraad
+                continue  # kernel thread
             cur[(pid, start)] = used
             p = by.setdefault(name, {'name': name, 'n': 0, 'cpu': 0.0, 'mem': 0})
             p['n'] += 1
@@ -255,7 +308,7 @@ class HostStats:
             if key in seen:
                 continue
             seen.add(key)
-            # af en toe echt lezen: een kapotte koppeling geeft soms wel nog ruimte op
+            # really read now and then: a broken mount sometimes still reports free space
             last = self.readable.get(path)
             if label != '/' and (not last or time.time() - last[0] > 60):
                 self.probe(path)
@@ -371,7 +424,7 @@ class Docker:
         for c in items:
             labels = c.get('Labels') or {}
             if con.LABEL in labels:
-                continue  # hulpcontainer van de console
+                continue  # helper container of the console
             ports = sorted({f"{p['PublicPort']}" for p in c.get('Ports') or [] if p.get('PublicPort')}, key=lambda x: int(x))
             s = stats.get(c['Id']) or {}
             status = c.get('Status') or ''
@@ -412,7 +465,7 @@ class Docker:
         return lines[-int(tail):]
 
     def search(self, containers, q, since, pool, limit=300):
-        """Zoek in de logboeken van alle containers: alle woorden moeten in de regel staan."""
+        """Search the logs of all containers: every word has to be in the line."""
         words = [w.lower() for w in q.split() if w][:6]
         if not words:
             return []
@@ -451,7 +504,7 @@ class Docker:
         return True
 
 
-# ---------------------------------------------------------------- back-ups
+# ---------------------------------------------------------------- backups
 
 def backups_status(cfg):
     root = HOST_ROOT if os.path.isdir(HOST_ROOT) else '/'
@@ -485,7 +538,7 @@ def backups_status(cfg):
     return out
 
 
-# ---------------------------------------------------------------- verzamelen (gedeeld door server en agent)
+# ---------------------------------------------------------------- collecting (shared by server and agent)
 
 class Collector:
     def __init__(self):
@@ -506,7 +559,7 @@ class Collector:
         self.watchtower = None
         self.scan_error = None
         self.scan_ev = threading.Event()
-        self.smart = None          # schijfgezondheid; None = (nog) niet bekend of niet mogelijk
+        self.smart = None          # disk health; None = not known (yet) or not possible
         self.smart_error = None
         self.rb_path = os.path.join(DATA_DIR, 'rollback.json')
         try:
@@ -521,21 +574,69 @@ class Collector:
         except Exception:
             self.img_track = {}
         self.img_cache = {}
-        self.probe_out = None      # (agent) uitkomst van de poorttest op de andere server
+        self.probe_out = None      # (agent) result of the port test on the other server
         self.probe_at = 0
+        self.why = {}              # container -> (time, last log lines)
+        self.block = blocklist.Blocklist(DOCKER_SOCK, os.path.join(DATA_DIR, 'blocked.json'))
+        self.avail = {}            # container -> newer version in the registry
         threading.Thread(target=self.scan_loop, daemon=True).start()
         threading.Thread(target=self.smart_loop, daemon=True).start()
+        threading.Thread(target=self.registry_loop, daemon=True).start()
 
-    # ---- images bijhouden, om na een Watchtower-update terug te kunnen
+    # ---- why does a container not start?
+    def reasons(self):
+        now = time.time()
+        for c in self.containers:
+            m = re.match(r'Exited \((\d+)\)', c.get('status') or '')
+            bad = c.get('state') == 'restarting' or c.get('health') == 'unhealthy' or c.get('state') == 'exited' and m and m.group(1) != '0'
+            if not bad:
+                self.why.pop(c['name'], None)
+                continue
+            hit = self.why.get(c['name'])
+            if not hit or now - hit[0] > 60:
+                try:
+                    lines = []
+                    if c.get('health') == 'unhealthy':
+                        h = ((self.docker.req('GET', f"/containers/{c['id']}/json").get('State') or {}).get('Health') or {}).get('Log') or []
+                        lines = reason_lines((h[-1].get('Output') or '').splitlines()) if h else []
+                    lines = lines or reason_lines([x['t'] for x in self.docker.logs(c['id'], 60)])
+                except Exception as e:
+                    lines = []
+                    log('reason:', c['name'], e)
+                hit = self.why[c['name']] = (now, lines)
+            c['why'] = hit[1]
+
+    # ---- is a big new version ready? (once a day)
+    def registry_loop(self):
+        time.sleep(120)
+        while True:
+            for c in list(self.containers):
+                inf = self.image_info(c.get('image_id')) if c.get('image_id') else {}
+                if c.get('oneoff') or registry.major(inf.get('version')) is None or c['image'].startswith('sha256:'):
+                    continue
+                try:
+                    new = registry.latest(c['image'], inf.get('digest'))
+                except Exception as e:
+                    log('registry:', c['image'], str(e)[:120])
+                    continue
+                if new and registry.is_jump(inf['version'], new['version']):
+                    self.avail[c['name']] = {'id': c['image_id'], 'from': inf['version'], 'to': new['version'], 'src': inf.get('src')}
+                else:
+                    self.avail.pop(c['name'], None)
+                time.sleep(1)
+            time.sleep(86400)
+
+    # ---- keep track of images, to be able to go back after a Watchtower update
     def image_info(self, iid):
         if iid not in self.img_cache:
             try:
                 j = self.docker.req('GET', f'/images/{iid}/json')
                 lab = (j.get('Config') or {}).get('Labels') or {}
                 self.img_cache[iid] = {'digest': (j.get('RepoDigests') or [None])[0],
-                                       'version': lab.get('org.opencontainers.image.version') or lab.get('build_version') or lab.get('version')}
+                                       'version': lab.get('org.opencontainers.image.version') or lab.get('build_version') or lab.get('version'),
+                                       'src': next((v.removesuffix('.git') for v in [lab.get('org.opencontainers.image.source') or ''] if re.match(r'https://git(hub|lab)\.com/[\w.-]+/[\w.-]+$', v)), None)}
             except Exception:
-                self.img_cache[iid] = {'digest': None, 'version': None}
+                self.img_cache[iid] = {'digest': None, 'version': None, 'src': None}
         return self.img_cache[iid]
 
     def track_images(self):
@@ -546,7 +647,7 @@ class Collector:
                 continue
             t = self.img_track.get(c['name'])
             if c.get('pinned'):
-                pass  # vastgezet: de vorige versie draait bewust
+                pass  # pinned: the previous version runs on purpose
             elif not t or t.get('ref') != ref:
                 inf = self.image_info(iid)
                 self.img_track[c['name']] = {'ref': ref, 'id': iid, 'digest': inf['digest'], 'version': inf['version']}
@@ -560,6 +661,11 @@ class Collector:
             prev = t.get('prev') or {}
             c['img'] = {'version': t.get('version'), 'pinned': bool(c.get('pinned')),
                         'prev': {'ts': prev.get('ts'), 'version': prev.get('version')} if prev.get('digest') or prev.get('id') else None}
+            if prev.get('ts', 0) > time.time() - 86400 and not c.get('pinned') and registry.is_jump(prev.get('version'), t.get('version')):
+                c['jumped'] = {'from': prev['version'], 'to': t['version'], 'src': self.image_info(iid).get('src')}
+            av = self.avail.get(c['name'])
+            if av and av['id'] == iid and not c.get('pinned'):
+                c['major'] = {k: av[k] for k in ('from', 'to', 'src')}
         if changed:
             self.save_track()
 
@@ -610,7 +716,7 @@ class Collector:
         self.docker_at = 0
         return 0
 
-    # ---- poorttest: kunnen we de andere server van buitenaf bereiken?
+    # ---- port test: can we reach the other server from outside?
     @staticmethod
     def probe(host, ports):
         def one(p):
@@ -623,7 +729,7 @@ class Collector:
             return dict(ex.map(one, ports))
 
     def run_probe(self, ports):
-        """(agent) test de opgegeven poorten van de server waar het dashboard op draait."""
+        """(agent) test the given ports of the server the dashboard runs on."""
         if time.time() - self.probe_at < 540:
             return
         self.probe_at = time.time()
@@ -637,7 +743,7 @@ class Collector:
                 log('port test:', e)
         threading.Thread(target=go, daemon=True).start()
 
-    # ---- schijfgezondheid: elk uur, slapende schijven blijven slapen
+    # ---- disk health: every hour, sleeping disks stay asleep
     def smart_loop(self):
         time.sleep(60)
         while True:
@@ -655,7 +761,7 @@ class Collector:
             self.smart_error = tr('Disk check failed: {0}', e)
             log(self.smart_error)
 
-    # ---- terugzetten na bijwerken
+    # ---- roll back after an update
     def save_rollbacks(self):
         try:
             with open(self.rb_path, 'w') as f:
@@ -669,7 +775,7 @@ class Collector:
             self.rollbacks[project] = {'old': old[0], 'old_subj': old[1], 'new': new[0], 'new_subj': new[1], 'ts': time.time(), 'done': False}
             self.save_rollbacks()
 
-    # ---- apps: compose-projecten met hun map (meestal een git-repo)
+    # ---- apps: compose projects with their folder (usually a git repo)
     def apps(self):
         projs = {}
         for c in self.containers:
@@ -677,7 +783,7 @@ class Collector:
             if not p or not wd:
                 continue
             a = projs.setdefault(p, {'project': p, 'dir': wd, 'files': [], 'containers': 0, 'running': 0})
-            for f in c.get('config_files') or []:  # alle compose-bestanden van het project, niet alleen die van de eerste container
+            for f in c.get('config_files') or []:  # all compose files of the project, not only those of the first container
                 if f not in a['files']:
                     a['files'].append(f)
             a['containers'] += 1
@@ -687,7 +793,7 @@ class Collector:
             a['rollback'] = self.rollbacks.get(a['project'])
         return sorted(projs.values(), key=lambda a: a['project'].lower())
 
-    # ---- elke 5 minuten (of op verzoek): git, updates, herstart, SSH, Docker-ruimte, watchtower
+    # ---- every 5 minutes (or on request): git, updates, restart, SSH, Docker space, watchtower
     def scan_loop(self):
         time.sleep(15)
         while True:
@@ -705,6 +811,7 @@ class Collector:
                 raise RuntimeError(out.strip()[-200:] or code)
             self.scan_data = sysm.parse_scan(out)
             self.scan_error = None
+            self.block.apply()
         except Exception as e:
             self.scan_error = tr('System scan failed: {0}', e)
             log(self.scan_error)
@@ -746,10 +853,10 @@ class Collector:
                 'scanned': d.get('scanned'), 'space': self.space, 'watchtower': self.watchtower, 'error': self.scan_error,
                 'clock': d.get('clock'), 'proxy': checks, 'no_restart': self.no_restart, 'lan_ip': d.get('lan_ip'),
                 'smart': self.smart, 'smart_error': self.smart_error,
-                'services': d.get('services') or [], 'security': d.get('security'), 'tailscale': d.get('tailscale')}
+                'changelog': d.get('changelog'), 'services': d.get('services') or [], 'security': d.get('security'), 'tailscale': d.get('tailscale')}
 
     def linked(self):
-        """Containers met hun linkje (domein uit npm/Caddy, of adres op het thuisnetwerk)."""
+        """Containers with their link (domain from the proxy, or address on the local network)."""
         cs = [dict(c) for c in self.containers]
         try:
             sysm.attach_links(cs, self.proxies, self.scan_data.get('lan_ip'))
@@ -761,7 +868,7 @@ class Collector:
         return cs
 
     def authelia_user(self, user, new_name, password):
-        """Gebruikersnaam en/of wachtwoord van een Authelia-gebruiker wijzigen, met reservekopie en controle."""
+        """Change the username and/or password of an Authelia user, with a backup and a check."""
         root = HOST_ROOT if os.path.isdir(HOST_ROOT) else '/'
         info = sysm.authelia_info(root, self.containers)
         if not info:
@@ -789,7 +896,7 @@ class Collector:
         code, out = con.run_host(DOCKER_SOCK, script, [info['file'], b64], timeout=60)
         if code != 0:
             raise RuntimeError(tr('Saving failed: ') + out.strip()[-160:])
-        # Authelia herstarten en controleren; gaat het mis, dan de oude versie terug
+        # restart Authelia and check it; if that fails, put the old version back
         self.docker.action(info['id'], 'restart')
         time.sleep(12)
         st = (con.docker(DOCKER_SOCK, 'GET', f"/containers/{info['id']}/json") or {}).get('State') or {}
@@ -798,7 +905,7 @@ class Collector:
             con.run_host(DOCKER_SOCK, back, [info['file']], timeout=60)
             self.docker.action(info['id'], 'restart')
             raise RuntimeError(tr('Authelia did not start with the new file; the old version was put back'))
-        self.authelia = sysm.authelia_info(root, self.containers)  # lijst meteen bijwerken
+        self.authelia = sysm.authelia_info(root, self.containers)  # update the list right away
         log(f'authelia: user {user} changed' + (f' (new name {new_name})' if new_name and new_name != user else '') + (' (new password)' if password else ''))
         self.docker_at = 0
 
@@ -837,7 +944,7 @@ class Collector:
                     rb['done_ts'] = time.time()
                     self.save_rollbacks()
                 rescan(job)
-            # als 'deploy' bijhouden, zodat het in dezelfde voortgang en hetzelfde logboek verschijnt
+            # tracked as 'deploy', so it shows up in the same progress and log
             return self.jobs.start('deploy', target, tr('Roll back {0}', target), lambda out: con.run_host(DOCKER_SOCK, script, on_output=out, timeout=3600)[0], back)
         if kind == 'smart':
             threading.Thread(target=self.check_smart, daemon=True).start()
@@ -862,7 +969,7 @@ class Collector:
             host = self.host.read()
         except Exception as e:
             host = {'error': str(e)}
-        # Docker-stats duren ~1-2 s per container; daarom minder vaak dan de servermeting
+        # Docker stats take ~1-2 s per container, so less often than the server measurement
         if time.time() - self.docker_at > 12:
             self.docker_at = time.time()
             if self.docker.available():
@@ -870,6 +977,7 @@ class Collector:
                     self.containers = self.docker.containers(self.pool)
                     self.docker_error = None
                     self.track_images()
+                    self.reasons()
                 except Exception as e:
                     self.docker_error = str(e)
             else:
@@ -881,7 +989,9 @@ class Collector:
             log('backups:', e)
         return {'name': NAME, 'ts': time.time(), 'host': host, 'containers': self.linked(),
                 'docker_error': self.docker_error, 'backups': backups, 'actions': ALLOW_ACTIONS, 'console': CONSOLE,
-                'apps': self.apps(), 'system': self.system(), 'jobs': self.jobs.public(), 'homepage': self.homepage, 'commit': COMMIT, 'dir': INSTALL_DIR,
+                'apps': self.apps(), 'system': self.system(), 'jobs': self.jobs.public(), 'homepage': self.homepage, 'commit': COMMIT, 'version': VERSION, 'dir': INSTALL_DIR,
+                'blocked': self.block.items,
+                'config': {'backups': cfg.get('backups') or [], 'disks': cfg.get('disks') or []},
                 'proxies': [{'url': ('https://' if https else 'http://') + doms[0], 'domains': doms[:20]} for doms, _h, _p, https in self.proxies],
                 'authelia': {'container': self.authelia['container'], 'users': self.authelia['users']} if self.authelia else None,
                 'probe_out': self.probe_out}
@@ -898,6 +1008,18 @@ class Collector:
                     raise RuntimeError(tr('Actions are off on {0}', NAME))
                 self.authelia_user(str(cmd.get('user', '')), str(cmd.get('new_name', '') or ''), str(cmd.get('password', '') or ''))
                 return {'id': cmd['id'], 'ok': True}
+            if kind == 'block':
+                if not ALLOW_ACTIONS:
+                    raise RuntimeError(tr('Actions are off on {0}', NAME))
+                own = list(cmd.get('own') or []) + (list(blocklist.addresses(urlparse(PUSH_URL).hostname)) if PUSH_URL else [])
+                self.block.change(str(cmd.get('ip', '')), bool(cmd.get('on')), own)
+                return {'id': cmd['id'], 'ok': True}
+            if kind == 'set_config':
+                if not ALLOW_ACTIONS:
+                    raise RuntimeError(tr('Actions are off on {0}', NAME))
+                backups, disks = clean_paths(cmd)
+                save_config({**load_config(), 'backups': backups, 'disks': disks})
+                return {'id': cmd['id'], 'ok': True}
             if kind == 'job':
                 job = self.start_job(str(cmd.get('job')), str(cmd.get('target') or ''))
                 return {'id': cmd['id'], 'ok': True, 'job': job and job['id']}
@@ -912,7 +1034,7 @@ class Collector:
                     self.docker_at = 0
                     return {'id': cmd['id'], 'ok': True}
                 self.docker.action(cmd['container'], cmd['action'])
-                self.docker_at = 0  # meteen opnieuw ophalen
+                self.docker_at = 0  # fetch again right away
                 return {'id': cmd['id'], 'ok': True}
             if kind == 'console':
                 if not CONSOLE:
@@ -925,7 +1047,7 @@ class Collector:
 
 
 def agent_console(session):
-    """De agent maakt zelf een verbinding naar het dashboard en koppelt daar een shell aan."""
+    """The agent connects to the dashboard itself and attaches a shell there."""
     try:
         ws = con.ws_connect(f'{PUSH_URL}/api/console/agent?session={quote(session)}', {'Authorization': 'Bearer ' + TOKEN})
     except Exception as e:
@@ -963,7 +1085,7 @@ def run_agent():
             fails = 0
             i18n.set_lang(resp.get('lang') or i18n.lang())
             want = str(resp.get('commit') or '')
-            # het dashboard draait een andere versie: meegaan naar precies die versie (hooguit elk uur proberen)
+            # the dashboard runs another version: go to exactly that version (try at most once an hour)
             if FOLLOW and ALLOW_ACTIONS and COMMIT and want != COMMIT and followed.get(want, 0) < time.time() - 3600 and re.fullmatch(r'[0-9a-f]{40}', want):
                 followed[want] = time.time()
                 log(f'updating to the version of the dashboard ({want[:12]})')
@@ -976,7 +1098,7 @@ def run_agent():
             cmds = resp.get('commands') or []
             if cmds:
                 results = [col.run_command(c) for c in cmds]
-                continue  # antwoorden meteen terugsturen
+                continue  # send the answers back right away
         except urllib.error.HTTPError as e:
             fails += 1
             if fails in (1, 10) or fails % 100 == 0:
@@ -1012,10 +1134,13 @@ class Store:
                 CREATE TABLE IF NOT EXISTS auto_deploy (key TEXT PRIMARY KEY, ts INTEGER);
                 CREATE TABLE IF NOT EXISTS events (ts INTEGER, server TEXT, level TEXT, kind TEXT, title TEXT, detail TEXT);
                 CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
+                CREATE TABLE IF NOT EXISTS servers (name TEXT PRIMARY KEY, ts REAL, snap TEXT);
+                CREATE TABLE IF NOT EXISTS viewers (user TEXT PRIMARY KEY, pw TEXT, created INTEGER);
             ''')
-            for col in ('created INTEGER', 'last_seen INTEGER', 'ip TEXT', 'label TEXT'):
+            for table, col in (('sessions', 'created INTEGER'), ('sessions', 'last_seen INTEGER'), ('sessions', 'ip TEXT'), ('sessions', 'label TEXT'),
+                               ('sessions', 'viewer TEXT'), ('push_subs', 'viewer TEXT')):
                 try:
-                    self.db.execute(f'ALTER TABLE sessions ADD COLUMN {col}')
+                    self.db.execute(f'ALTER TABLE {table} ADD COLUMN {col}')
                 except sqlite3.OperationalError:
                     pass
             self.db.commit()
@@ -1060,19 +1185,25 @@ def set_login(store, user, password):
 class Dashboard:
     def __init__(self):
         self.store = Store(os.path.join(DATA_DIR, 'pulsr.sqlite'))
-        self.servers = {}        # naam -> laatste snapshot
+        self.servers = {}        # name -> last snapshot
+        self.saved = {}          # name -> when it was stored
+        for name, ts, snap in self.store.x('SELECT name, ts, snap FROM servers'):
+            try:
+                self.servers[name] = {**json.loads(snap), 'received': ts}  # also know after a restart which servers there should be
+            except ValueError:
+                pass
         self.last_sample = {}
-        self.sites = {}          # url -> laatste controle
-        self.pending = {}        # servernaam -> [commando's]
-        self.waiting = {}        # commando-id -> (Event, resultaat)
+        self.sites = {}          # url -> last check
+        self.pending = {}        # server name -> [commands]
+        self.waiting = {}        # command id -> (Event, result)
         self.lock = threading.Lock()
         self.local = Collector()
-        self.fails = {}          # ip -> [tijden]
-        self.tickets = {}        # eenmalige toegang tot de console
+        self.fails = {}          # ip -> [times]
+        self.tickets = {}        # one-time access to the console
         self.started = time.time()
-        self.announced = set()   # jobs waarvoor al een pushmelding is gestuurd
+        self.announced = set()   # jobs for which a push notification was already sent
         self.auto = {r[0] for r in self.store.x('SELECT key FROM auto_deploy')}
-        self.auto_tried = {}     # app -> commit waarvoor al automatisch is bijgewerkt
+        self.auto_tried = {}     # app -> commit that was already tried automatically
         self.last_disk = {}
         self.fc_cache = {}
         self.seen_sites = {r[0] for r in self.store.x('SELECT DISTINCT url FROM checks WHERE ok = 1')}
@@ -1080,26 +1211,36 @@ class Dashboard:
         self.sites_ev = threading.Event()
         self.uptimes = {}
         self.version = 0
-        self._sj = (-1, b'')
+        self._sj = {}            # viewer? -> (version, JSON)
         self._sj_lock = threading.Lock()
-        self.agent_ws = {}       # console-sessie -> (Event, slot) voor de verbinding van de agent
+        self.agent_ws = {}       # console session -> (Event, slot) for the connection of the agent
         self.hb = {'ok': None, 'ts': None, 'error': None}
-        self.probes = {}         # server -> uitkomst poorttest van buitenaf
-        self.console_ok = {}     # sessie -> tot wanneer de console zonder wachtwoord open mag
+        self.probes = {}         # server -> result of the port test from outside
+        self.console_ok = {}     # session -> until when the console may open without a password
 
     def bump(self):
         self.version += 1
 
-    def state_json(self):
-        """De toestand als JSON, hooguit één keer per versie opgebouwd (gedeeld door alle live-verbindingen)."""
+    def state_json(self, viewer=False):
+        """The state as JSON, built at most once per version (shared by all live connections)."""
         with self._sj_lock:
             v = self.version
-            if self._sj[0] != v:
-                self._sj = (v, json.dumps(self.state(), separators=(',', ':'), default=str).encode())
-            return self._sj
+            if self._sj.get(viewer, (-1,))[0] != v:
+                st = self.view_only(self.state()) if viewer else self.state()
+                self._sj[viewer] = (v, json.dumps(st, separators=(',', ':'), default=str).encode())
+            return self._sj[viewer]
+
+    @staticmethod
+    def view_only(st):
+        """What a view-only account gets to see: no buttons, no log lines and no settings."""
+        for s in st['servers']:
+            s.update({'actions': False, 'console': False, 'authelia': None, 'config': None, 'blocked': []})
+            s['jobs'] = [{**j, 'log': ''} for j in s.get('jobs') or []]
+            s['containers'] = [{k: v for k, v in c.items() if k != 'why'} for c in s.get('containers') or []]
+        return {**st, 'viewer': True, 'console_ready': False}
 
     def event(self, server, level, kind, title, detail='', ts=None):
-        """Iets op de timeline zetten. level: ok, info, warn, bad."""
+        """Put something on the timeline. level: ok, info, warn, bad."""
         try:
             self.store.x('INSERT INTO events VALUES (?,?,?,?,?,?)', (int(ts or time.time()), server or '', level, kind, title, detail or ''))
         except Exception as e:
@@ -1125,7 +1266,7 @@ class Dashboard:
         b = int(q.get('to', '07:00')[:2]) * 60 + int(q.get('to', '07:00')[3:5])
         return a <= cur < b if a < b else (cur >= a or cur < b)
 
-    # ---- metingen
+    # ---- measurements
     def accept(self, snap):
         name = str(snap.get('name') or 'unknown')[:60]
         snap['received'] = time.time()
@@ -1140,6 +1281,9 @@ class Dashboard:
             self.servers[name] = snap
             cmds = self.pending.pop(name, [])
         now = time.time()
+        if name != NAME and now - self.saved.get(name, 0) >= 60:
+            self.saved[name] = now
+            self.store.x('INSERT OR REPLACE INTO servers VALUES (?,?,?)', (name, now, json.dumps({**snap, 'jobs': []})))
         if now - self.last_sample.get(name, 0) >= SAMPLE_EVERY:
             self.last_sample[name] = now
             h = snap.get('host') or {}
@@ -1160,16 +1304,43 @@ class Dashboard:
         self.bump()
         return cmds
 
+    def remove_server(self, name):
+        s = self.servers.get(name)
+        if not s or name == NAME:
+            raise ValueError(tr('Unknown server'))
+        if time.time() - s.get('received', 0) < 60:
+            raise ValueError(tr('This server is still sending measurements. First run "sudo pulsr uninstall" there.'))
+        with self.lock:
+            self.servers.pop(name, None)
+            self.pending.pop(name, None)
+        for table in ('samples', 'disk_samples'):
+            self.store.x(f'DELETE FROM {table} WHERE server = ?', (name,))
+        self.store.x('DELETE FROM servers WHERE name = ?', (name,))
+        self.store.x('DELETE FROM notified WHERE owner = ?', (name,))
+        self.store.x('DELETE FROM auto_deploy WHERE substr(key, 1, ?) = ?', (len(name) + 1, name + '|'))
+        self.auto = {k for k in self.auto if not k.startswith(name + '|')}
+        self.probes.pop(name, None)
+
     def after_snapshot(self, name, snap):
         jobs = snap.get('jobs') or []
-        # server herstart? (de uptime is kleiner geworden)
+        # a container went to a new main version: report it once
+        for c in snap.get('containers') or []:
+            j = c.get('jumped')
+            key = f"jump:{name}/{c['name']}"
+            if j and self.store.get(key) != j['to']:
+                self.store.put(key, j['to'])
+                title = tr('{0}: {1} went from version {2} to {3}', name, c['name'], j['from'], j['to'])
+                body = tr('That is a big step. Check whether it still works and read the release notes.')
+                self.event(name, 'warn', 'jump', title, body)
+                threading.Thread(target=self.notifier.send, args=({'title': title, 'body': body, 'url': '/#server/' + quote(name), 'tag': key},), daemon=True).start()
+        # server restarted? (the uptime became smaller)
         up = (snap.get('host') or {}).get('uptime')
         if up is not None:
             prev = self.uptimes.get(name)
             if prev is not None and up + 120 < prev:
                 self.event(name, 'warn', 'boot', tr('{0} has restarted', name), ts=time.time() - up)
             self.uptimes[name] = up
-        # pushmelding als een taak klaar is
+        # push notification when a task is done
         for j in jobs:
             if j.get('status') in ('ok', 'failed') and (j.get('ended') or 0) > self.started and j['id'] not in self.announced:
                 self.announced.add(j['id'])
@@ -1185,7 +1356,7 @@ class Dashboard:
                 title = f'{name}: {what}' if ok else tr('{0}: {1} failed', name, j['label'])
                 body = tr('Succeeded.') if ok else ('\n'.join(last) or tr('See the log on the dashboard.'))
                 threading.Thread(target=self.notifier.send, args=({'title': title, 'body': body, 'url': '/#server/' + quote(name), 'tag': 'job-' + j['id']},), daemon=True).start()
-        # automatisch bijwerken als er nieuwe commits zijn
+        # update automatically when there are new commits
         for a in snap.get('apps') or []:
             key = f"{name}|{a['project']}"
             g = a.get('git') or {}
@@ -1193,7 +1364,7 @@ class Dashboard:
                 continue
             rb = a.get('rollback') or {}
             if rb.get('done') and str(rb.get('new', '')).startswith(g['r_hash']):
-                continue  # deze versie is teruggezet: niet automatisch opnieuw installeren
+                continue  # this version was rolled back: do not install it again automatically
             if self.auto_tried.get(key) == g['r_hash'] or any(j['status'] == 'running' for j in jobs):
                 continue
             self.auto_tried[key] = g['r_hash']
@@ -1215,7 +1386,7 @@ class Dashboard:
         return fc
 
     def site_list(self):
-        """Sites uit config.json, aangevuld met de domeinen die op de servers zelf gevonden zijn."""
+        """Sites from config.json, plus the domains found on the servers themselves."""
         cfg = load_config()
         sites = [s if isinstance(s, dict) else {'url': s} for s in cfg.get('sites', [])]
         if cfg.get('auto_sites', True):
@@ -1239,7 +1410,7 @@ class Dashboard:
             time.sleep(max(0.5, INTERVAL - (time.time() - t)))
 
     def exposed(self, server):
-        """Poorten die volgens de test van buitenaf echt bereikbaar zijn, met wat erachter zit."""
+        """Ports that really are reachable according to the test from outside, with what is behind them."""
         pr = self.probes.get(server)
         s = self.servers.get(server) or {}
         if not pr:
@@ -1259,7 +1430,7 @@ class Dashboard:
         return out
 
     def outside_ports(self, server):
-        """Poorten die van buitenaf bereikbaar zouden kunnen zijn (luisterend op alle adressen of het thuisnetwerk)."""
+        """Ports that could be reachable from outside (listening on all addresses or the local network)."""
         s = self.servers.get(server) or {}
         sec = ((s.get('system') or {}).get('security') or {})
         ports = {p['port'] for p in sec.get('ports') or [] if p['scope'] in ('all', 'lan')}
@@ -1270,13 +1441,13 @@ class Dashboard:
         return sorted(ports)
 
     def probe_request(self, agent):
-        """Elke agent test de poorten van deze (dashboard)server van buitenaf."""
+        """Every agent tests the ports of this (dashboard) server from outside."""
         if not agent or agent == NAME:
             return None
         return self.outside_ports(NAME) or None
 
     def probe_loop(self):
-        """Het dashboard test de poorten van elke agent via diens publieke adres."""
+        """The dashboard tests the ports of every agent through its public address."""
         time.sleep(90)
         while True:
             for name, s in list(self.servers.items()):
@@ -1312,7 +1483,7 @@ class Dashboard:
         return v if v in self.CONSOLE_REMEMBER else '0'
 
     def grant_console(self, sess):
-        """Na een goed console-wachtwoord: onthouden voor deze ingelogde sessie, volgens de instelling."""
+        """After a correct console password: remember it for this session, according to the setting."""
         secs = self.CONSOLE_REMEMBER[self.console_remember()]
         if not sess or not secs:
             return
@@ -1330,13 +1501,13 @@ class Dashboard:
         return self.store.get('heartbeat_url') or os.environ.get('PULSR_HEARTBEAT_URL', '')
 
     def heartbeat_loop(self):
-        """Elke minuut een seintje naar een externe dienst (zoals healthchecks.io). Blijft het uit,
-        dan stuurt die dienst jou een melding: het dashboard of de hele server ligt dan plat."""
+        """Send a signal to an external service (such as healthchecks.io) every minute. If it stops,
+        that service alerts you: the dashboard or the whole server is down."""
         time.sleep(30)
         while True:
             url = self.heartbeat_url()
             me = self.servers.get(NAME) or {}
-            if url and time.time() - me.get('received', 0) < 120:  # alleen als het dashboard zelf nog meet
+            if url and time.time() - me.get('received', 0) < 120:  # only while the dashboard itself is still measuring
                 try:
                     req = urllib.request.Request(url, headers={'User-Agent': 'pulsr/1.0'})
                     with urllib.request.urlopen(req, timeout=15) as r:
@@ -1376,7 +1547,7 @@ class Dashboard:
             res['ok'] = 200 <= res['status'] < 400
         except urllib.error.HTTPError as e:
             res['status'] = e.code
-            res['ok'] = e.code in (401, 403)  # beveiligde pagina's zijn wel bereikbaar
+            res['ok'] = e.code in (401, 403)  # protected pages are reachable
             if not res['ok']:
                 res['error'] = f'HTTP {e.code}'
         except Exception as e:
@@ -1428,7 +1599,7 @@ class Dashboard:
             r['auto'] = bool(s.get('auto')) if isinstance(s, dict) else False
             rows = self.store.x('SELECT ts, ok, ms FROM checks WHERE url = ? AND ts >= ? ORDER BY ts', (url, since))
             r['uptime'] = round(100 * sum(x[1] for x in rows) / len(rows), 2) if rows else None
-            # 48 blokjes van een half uur: was er in dat halfuur een storing?
+            # 48 blocks of half an hour: was there an outage in that half hour?
             buckets = [None] * 48
             for ts, ok, _ in rows:
                 i = min(47, int((ts - since) // 1800))
@@ -1437,7 +1608,7 @@ class Dashboard:
             out.append(r)
         return out
 
-    # ---- commando's naar servers
+    # ---- commands to servers
     def command(self, server, cmd, timeout=25):
         cmd['id'] = secrets.token_hex(8)
         if server == NAME:
@@ -1475,15 +1646,15 @@ class Dashboard:
             s['age'] = round(now - s.get('received', now), 1)
             s['local'] = name == NAME
             if name == NAME:
-                s['jobs'] = self.local.jobs.public()  # live voortgang, niet wachten op de volgende meting
+                s['jobs'] = self.local.jobs.public()  # live progress, do not wait for the next measurement
             s['forecast'] = self.forecasts(name)
             servers.append(s)
         muted = [r[0] for r in self.store.x('SELECT key FROM muted')]
-        return {'now': now, 'servers': servers, 'sites': self.sites_state(), 'muted': muted, 'console_ready': bool(self.store.get('console_pw')), 'lang': i18n.lang(), 'commit': COMMIT,
+        return {'now': now, 'servers': servers, 'sites': self.sites_state(), 'muted': muted, 'console_ready': bool(self.store.get('console_pw')), 'lang': i18n.lang(), 'commit': COMMIT, 'version': VERSION,
                 'auto': sorted(self.auto), 'twofa': bool(self.store.get('totp')),
                 'heartbeat': {**self.hb, 'set': bool(self.heartbeat_url())}, 'ui': self.ui()}
 
-    # ---- console op een andere server, via de agent
+    # ---- console on another server, through the agent
     def console_remote(self, server, ws):
         sid = secrets.token_urlsafe(16)
         ev, slot = threading.Event(), {}
@@ -1518,7 +1689,7 @@ class Dashboard:
             slot['done'].set()
             log(f'console closed on {server} after {int(time.time() - started)} s')
 
-    # ---- inloggen
+    # ---- logging in
     def check_login(self, cookie):
         tok = None
         for part in (cookie or '').split(';'):
@@ -1535,13 +1706,22 @@ class Dashboard:
             self.store.x('UPDATE sessions SET last_seen = ? WHERE token = ?', (int(time.time()), h))
         return h
 
-    # ---- gebruikersnaam en wachtwoorden (alleen versleuteld bewaard)
+    # ---- username and passwords (only stored as a hash)
     def set_login(self, user, password):
         set_login(self.store, user, password)
 
     def login_ok(self, user, password):
-        good = check_hash(self.store.get('pw'), password)  # altijd rekenen, zodat de tijd niets verraadt
+        good = check_hash(self.store.get('pw'), password)  # always calculate, so the time gives nothing away
         return good and hmac.compare_digest(str(user or '').strip().lower().encode(), (self.store.get('user') or '').lower().encode())
+
+    def viewer_ok(self, user, password):
+        rows = self.store.x('SELECT user, pw FROM viewers WHERE user = ?', (str(user or '').strip().lower(),))
+        good = check_hash(rows[0][1] if rows else None, password)
+        return rows[0][0] if good else None
+
+    def viewer_of(self, session):
+        rows = self.store.x('SELECT viewer FROM sessions WHERE token = ?', (session,))
+        return rows[0][0] if rows else None
 
     def console_pw_ok(self, password):
         return check_hash(self.store.get('console_pw'), password)
@@ -1556,7 +1736,7 @@ class Dashboard:
         return len(f) >= 6
 
 
-# ---------------------------------------------------------------- pushmeldingen
+# ---------------------------------------------------------------- notifications
 
 def fmt_bytes(n):
     for u in ('B', 'kB', 'MB', 'GB', 'TB'):
@@ -1566,7 +1746,7 @@ def fmt_bytes(n):
 
 
 def disk_level(d):
-    """'bad', 'warn' of None. Een grote schijf met nog honderden GB vrij is niet 'bijna vol', ook al is hij 96% gevuld."""
+    """'bad', 'warn' or None. A large disk with hundreds of GB free is not 'almost full', even at 96%."""
     if not d.get('size'):
         return None
     pct, free = 100 * d['used'] / d['size'], d['free']
@@ -1588,12 +1768,12 @@ def fmt_dur(sec):
 
 
 class Notifier:
-    """Kijkt elke 20 seconden of er iets mis is en stuurt een pushmelding naar elk aangemeld apparaat.
-    Een probleem moet 90 seconden blijven bestaan voor er een melding komt, zodat een korte herstart
-    (bijvoorbeeld door watchtower) geen melding geeft. Als het weer goed is, komt er ook een melding."""
+    """Checks every 20 seconds whether something is wrong and notifies every subscribed device.
+    A problem has to last 90 seconds first, so a short restart (by watchtower, for example)
+    gives no notification. When it is solved, another notification follows."""
     CHECK = 20
-    WAIT = 90      # zo lang moet een probleem bestaan
-    CALM = 60      # zo lang moet het weer goed zijn
+    WAIT = 90      # how long a problem has to last
+    CALM = 60      # how long it has to be fine again
 
     def __init__(self, dash):
         self.dash = dash
@@ -1621,7 +1801,7 @@ class Notifier:
             self.error = tr('Push notifications not available: {0}', e)
             log(self.error)
 
-    # ---- wat is er mis?
+    # ---- what is wrong?
     def problems(self):
         st = self.dash.state()
         muted = set(st.get('muted') or [])
@@ -1690,6 +1870,12 @@ class Notifier:
                     m = re.match(r'Exited \((\d+)\)', status)
                     if m and m.group(1) != '0':
                         why = tr('Stopped with exit code {0}.', m.group(1))
+                mj = c.get('major')
+                if mj:
+                    add(f"major:{n}/{c['name']}:{registry.major(mj['to'])}", n, tr('{0}: big new version of {1}', n, c['name']),
+                        tr('{0} → {1}. Read the release notes before you update.', mj['from'], mj['to']), url, 'warn')
+                if why and c.get('why'):
+                    why += '\n' + reason_short(c['why'])
                 if why:
                     add(f'c:{n}/{c["name"]}', n, f'{n}: {c["name"]}', why, url, 'bad' if c.get('state') == 'restarting' or c.get('health') == 'unhealthy' else 'warn')
             for b in s.get('backups') or []:
@@ -1703,14 +1889,14 @@ class Notifier:
                 continue
             healthy.add(owner)
             if not x.get('ok') and x.get('auto') and not x.get('seen'):
-                continue  # zelf gevonden en nog nooit bereikbaar geweest (bijvoorbeeld alleen intern)
+                continue  # found automatically and never been reachable (internal only, for example)
             if not x.get('ok'):
                 add(f's:{x["url"]}', owner, tr('{0} is not reachable', x["name"]), x.get('error') or x['url'], '/#sites')
             elif x.get('cert_days') is not None and x['cert_days'] < 7:
                 add(f'cert:{x["url"]}', owner, tr('{0}: certificate is expiring', x["name"]), tr('Valid for {0} more days.', x["cert_days"]), '/#sites')
         return out, healthy, muted
 
-    # ---- versturen
+    # ---- sending
     def send(self, payload, only=None):
         labels = self.dash.labels()
         if labels and payload.get('title'):
@@ -1718,11 +1904,12 @@ class Notifier:
                 if payload['title'].startswith(n):
                     payload = {**payload, 'title': l + payload['title'][len(n):]}
                     break
+        out = (0, None) if only else self.send_channels(payload)
         if not self.vapid:
-            return 0, self.error
+            return out[0], out[1] or self.error
         from pywebpush import WebPushException, webpush
         rows = self.dash.store.x('SELECT endpoint, sub FROM push_subs' + (' WHERE endpoint = ?' if only else ''), (only,) if only else ())
-        sent, err = 0, None
+        sent, err = out
         for endpoint, sub in rows:
             try:
                 webpush(json.loads(sub), json.dumps(payload), vapid_private_key=self.vapid,
@@ -1741,6 +1928,27 @@ class Notifier:
                 log(err)
         return sent, err
 
+    def channel_cfg(self):
+        try:
+            return json.loads(self.dash.store.get('channels') or '{}')
+        except ValueError:
+            return {}
+
+    def send_channels(self, payload, kind=None):
+        sent, err = 0, None
+        link = f"https://{DOMAIN}{payload.get('url') or '/'}" if DOMAIN else ''
+        for k, c in self.channel_cfg().items():
+            if not c.get('on') or kind and k != kind:
+                continue
+            try:
+                channels.send(k, c, payload.get('title') or 'Pulsr', payload.get('body') or '', link)
+                sent += 1
+            except Exception as e:
+                # the address of Telegram contains the key, which does not belong in an error message
+                err = tr('Sending failed: {0}', f'{k}: ' + re.sub(r'bot\d+:[\w-]+', 'bot•••', str(getattr(e, 'reason', e)))[:200])
+                log(err)
+        return sent, err
+
     def announce(self, items, fixed):
         if len(items) == 1:
             p = items[0]
@@ -1753,13 +1961,13 @@ class Notifier:
             url, tag = '/', 'groep-' + str(int(time.time()))
         self.send({'title': title, 'body': body, 'url': url, 'tag': tag})
 
-    # ---- elke 20 seconden
+    # ---- every 20 seconds
     def tick(self):
         now = time.time()
         current, healthy, muted = self.problems()
         notified = {r[0]: {'key': r[0], 'owner': r[1], 'title': r[2], 'url': '/'} for r in
                     self.dash.store.x('SELECT key, owner, title FROM notified')}
-        # de eerste keer: wat nu al mis is staat al op het dashboard, daar geen melding voor
+        # the first time: what is wrong now is already on the dashboard, no notification for that
         if not self.dash.store.x("SELECT value FROM kv WHERE key = 'notify_init'"):
             for k, p in current.items():
                 self.dash.store.x('INSERT OR REPLACE INTO notified VALUES (?,?,?,?)', (k, p['owner'], p['title'], int(now)))
@@ -1782,11 +1990,11 @@ class Notifier:
         for k, p in notified.items():
             if k in current:
                 continue
-            if k in muted:  # genegeerd: stil vergeten
+            if k in muted:  # ignored: forget silently
                 self.dash.store.x('DELETE FROM notified WHERE key = ?', (k,))
                 continue
             if p['owner'] not in healthy:
-                continue  # server offline of site nog niet gecontroleerd: we weten het niet
+                continue  # server offline or site not checked yet: we do not know
             gone = self.gone_since.setdefault(k, now)
             if now - gone >= self.CALM:
                 fixed.append(p)
@@ -1801,7 +2009,7 @@ class Notifier:
             self.dash.event(srv(p), p.get('lvl', 'warn'), 'problem', p['title'], p['body'], ts=self.first_seen_at.get(p['key']))
         for p in fixed:
             self.dash.event(srv(p), 'ok', 'fixed', tr('Solved: ') + p['title'])
-        # stille uren: alleen ernstige dingen meteen, de rest bewaren tot de stille uren voorbij zijn
+        # quiet hours: only serious things right away, keep the rest until the quiet hours are over
         push = [p for p in new if not quiet or p.get('lvl') == 'bad']
         for p in new:
             if p not in push:
@@ -1821,7 +2029,7 @@ class Notifier:
             log('solved:', ', '.join(p['title'] for p in fixed))
             self.announce(fixed, True)
 
-    # ---- weekoverzicht, zondagavond
+    # ---- weekly report, Sunday evening
     def weekly_on(self):
         return self.dash.store.get('weekly') != 'off'
 
@@ -1879,7 +2087,7 @@ class Notifier:
             lines.append(tr('{0}× rolled an app back to the previous version', len(backs)))
         if boots:
             lines.append(tr('{0}× restarted', len(boots)))
-        # schijven: wat raakt het eerst vol?
+        # disks: which one fills up first?
         soon = []
         for s in st['servers']:
             for m, days in (s.get('forecast') or {}).items():
@@ -1914,7 +2122,7 @@ class Notifier:
         return self.send({'title': tr('Pulsr · weekly report'), 'body': '\n'.join(lines[:6]), 'url': '/#timeline', 'tag': 'weekly'}), lines
 
     def loop(self):
-        time.sleep(45)  # eerst alle servers en sites laten binnenkomen
+        time.sleep(45)  # let all servers and sites come in first
         while True:
             try:
                 self.tick()
@@ -1929,7 +2137,7 @@ class Notifier:
 
 DASH = None
 
-# bestanden die zonder inloggen opgehaald mogen worden (pictogrammen, app-instellingen)
+# files that may be fetched without logging in (icons, app settings)
 STATIC_FILES = {
     '/favicon.svg': 'image/svg+xml',
     '/manifest.webmanifest': 'application/manifest+json',
@@ -1944,6 +2152,11 @@ STATIC_FILES = {
 }
 
 
+# what a view-only account may request and do; everything else is refused
+VIEWER_GET = {'/api/state', '/api/stream', '/api/events', '/api/history', '/api/push/key'}
+VIEWER_POST = {'/api/push/subscribe', '/api/push/unsubscribe', '/api/push/test'}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'pulsr'
     sys_version = ''
@@ -1953,7 +2166,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def ip(self):
         peer = self.client_address[0].removeprefix('::ffff:')
-        # alleen een proxy op deze server of in het eigen netwerk mag vertellen wie de bezoeker is
+        # only a proxy on this server or on the own network may say who the visitor is
         if self.headers.get('X-Forwarded-For') and peer.startswith(('127.', '10.', '192.168.', '::1', '172.')):
             return self.headers['X-Forwarded-For'].split(',')[-1].strip()
         return peer
@@ -1986,8 +2199,11 @@ class Handler(BaseHTTPRequestHandler):
     def authed(self):
         return DASH.check_login(self.headers.get('Cookie'))
 
+    def viewer(self):
+        return DASH.viewer_of(self.authed())
+
     def stream(self):
-        """Live: stuur de toestand zodra er iets verandert (Server-Sent Events), gecomprimeerd als dat kan."""
+        """Live: send the state as soon as something changes (Server-Sent Events), compressed if possible."""
         gz = 'gzip' in (self.headers.get('Accept-Encoding') or '')
         self.protocol_version = 'HTTP/1.1'
         self.send_response(200)
@@ -2004,18 +2220,19 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(z.compress(data) + z.flush(zlib.Z_SYNC_FLUSH) if z else data)
             self.wfile.flush()
         last_v, last_send, beat, check = None, 0, time.time(), time.time()
+        viewer = bool(self.viewer())
         try:
             out(b'retry: 3000\n\n')
             while True:
                 v = DASH.version
                 if v != last_v and time.time() - last_send >= 1:
-                    ver, js = DASH.state_json()
+                    ver, js = DASH.state_json(viewer)
                     out(b'data: ' + js + b'\n\n')
                     last_v, last_send, beat = ver, time.time(), time.time()
                 elif time.time() - beat > 20:
                     out(b': ping\n\n')
                     beat = time.time()
-                if time.time() - check > 60:  # nog ingelogd?
+                if time.time() - check > 60:  # still logged in?
                     check = time.time()
                     if not self.authed():
                         break
@@ -2027,7 +2244,7 @@ class Handler(BaseHTTPRequestHandler):
         return f'{sysm.device_label(self.headers.get("User-Agent"))} · {self.ip()}'
 
     def upgrade(self):
-        """Van deze aanvraag een WebSocket maken."""
+        """Turn this request into a WebSocket."""
         key = self.headers.get('Sec-WebSocket-Key')
         if not key or 'websocket' not in (self.headers.get('Upgrade') or '').lower():
             self.send(400, {'error': tr('WebSocket expected')})
@@ -2058,7 +2275,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(STATIC, u.path.lstrip('/')), 'rb') as f:
                 return self.send(200, f.read(), STATIC_FILES[u.path])
         if u.path == '/api/console/agent':
-            # de agent meldt zich voor een console-sessie
+            # the agent reports for a console session
             if not TOKEN or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + TOKEN):
                 return self.send(401, {'error': tr('Invalid key')})
             entry = DASH.agent_ws.pop(q.get('session', ''), None)
@@ -2073,7 +2290,7 @@ class Handler(BaseHTTPRequestHandler):
             slot['done'].wait()
             return
         if u.path == '/api/agent/check':
-            # de installer kijkt of adres en sleutel kloppen en of de naam nog vrij is
+            # the installer checks whether address and key are right and whether the name is free
             if not TOKEN or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + TOKEN):
                 return self.send(401, {'error': tr('Invalid key')})
             return self.send(200, {'ok': True, 'taken': q.get('name', '') in DASH.servers, 'commit': COMMIT, 'lang': i18n.lang()})
@@ -2084,15 +2301,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(401, {'error': tr('Please log in first')})
         if DASH.must_change():
             return self.send(403, {'error': tr('Choose your own password first'), 'must_change': True})
+        viewer = self.viewer()
+        if viewer and u.path not in VIEWER_GET:
+            return self.send(403, {'error': tr('This account can only look')})
+        if u.path == '/api/channels':
+            return self.send(200, {'ok': True, 'channels': channels.public(DASH.notifier.channel_cfg())})
         if u.path == '/api/add-server':
             return self.send(200, {'ok': True, 'token': TOKEN, 'install_url': INSTALL_URL, 'lang': i18n.lang(), 'console': CONSOLE})
         if u.path == '/api/state':
-            return self.send(200, DASH.state())
+            return self.send(200, DASH.view_only(DASH.state()) if viewer else DASH.state())
         if u.path == '/api/stream':
             return self.stream()
         if u.path == '/api/events':
             days = min(60, max(1, int(q.get('days', '7') or 7)))
-            rows = DASH.store.x('SELECT ts, server, level, kind, title, detail FROM events WHERE ts >= ? ORDER BY ts DESC LIMIT 1000',
+            rows = DASH.store.x('SELECT ts, server, level, kind, title, detail FROM events WHERE ts >= ? ' + ("AND kind NOT IN ('login', 'security', 'console', 'action') " if viewer else '')
+                                + 'ORDER BY ts DESC LIMIT 1000',
                                 (int(time.time() - days * 86400),))
             return self.send(200, {'ok': True, 'events': [dict(zip(('ts', 'server', 'level', 'kind', 'title', 'detail'), r)) for r in rows]})
         if u.path == '/api/settings':
@@ -2101,11 +2324,12 @@ class Handler(BaseHTTPRequestHandler):
                                    'heartbeat': {**DASH.hb, 'url': (url[:40] + '…') if len(url) > 40 else url, 'from_env': bool(url) and not DASH.store.get('heartbeat_url')}})
         if u.path == '/api/security':
             me = self.authed()
-            rows = DASH.store.x('SELECT token, created, last_seen, ip, label, expires FROM sessions WHERE expires > ? ORDER BY last_seen DESC',
+            rows = DASH.store.x('SELECT token, created, last_seen, ip, label, expires, viewer FROM sessions WHERE expires > ? ORDER BY last_seen DESC',
                                 (int(time.time()),))
             return self.send(200, {'ok': True, 'twofa': bool(DASH.store.get('totp')), 'console_remember': DASH.console_remember(),
                                    'console_ready': bool(DASH.store.get('console_pw')), 'user': DASH.store.get('user'),
-                                   'sessions': [{'id': r[0][:12], 'created': r[1], 'last_seen': r[2], 'ip': r[3], 'label': r[4] or tr('Unknown device'),
+                                   'viewers': [r[0] for r in DASH.store.x('SELECT user FROM viewers ORDER BY user')],
+                                   'sessions': [{'id': r[0][:12], 'created': r[1], 'last_seen': r[2], 'ip': r[3], 'label': (r[4] or tr('Unknown device')) + (f' ({r[6]})' if r[6] else ''),
                                                  'current': r[0] == me} for r in rows]})
         if u.path == '/api/push/key':
             n = DASH.store.x('SELECT COUNT(*) FROM push_subs')[0][0]
@@ -2144,7 +2368,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {'error': tr('Not found')})
 
     def do_HEAD(self):
-        # voor controles zoals curl -I en Uptime Kuma
+        # for checks such as curl -I and Uptime Kuma
         self.send_response(200 if urlparse(self.path).path in ('/', '/index.html') else 404)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.end_headers()
@@ -2157,7 +2381,7 @@ class Handler(BaseHTTPRequestHandler):
                 DASH.bump()
 
     def sites(self, data):
-        """Een site toevoegen aan of weghalen uit de lijst (config.json)."""
+        """Add a site to the list or remove it (config.json)."""
         cfg = load_config()
         url = str(data.get('url') or '').strip()
         if '://' not in url:
@@ -2170,15 +2394,12 @@ class Handler(BaseHTTPRequestHandler):
         rest = [s for s in cur if s['url'] != url]
         if data.get('remove'):
             if len(rest) == len(cur) or any(u.hostname in p['domains'] for s in DASH.servers.values() for p in s.get('proxies') or []):
-                skip.append(u.hostname)  # zelf gevonden: onthouden dat hij niet in de lijst hoort
+                skip.append(u.hostname)  # found automatically: remember that it does not belong in the list
             cfg['sites'] = rest
         else:
             cfg['sites'] = rest + [{'name': str(data.get('name') or '').strip()[:60] or u.hostname, 'url': url}]
         cfg['ignore_sites'] = skip
-        tmp = CONFIG_FILE + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(cfg, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, CONFIG_FILE)
+        save_config(cfg)
         DASH.sites_ev.set()
         return self.send(200, {'ok': True})
 
@@ -2199,14 +2420,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {'error': tr('Invalid request')})
         if u.path == '/api/login':
             ip = self.ip()
+            if blocklist.contains(DASH.local.block.items, ip):  # also when there is a proxy in between
+                return self.send(403, {'error': tr('This address is blocked')})
             if DASH.too_many(ip):
                 return self.send(429, {'error': tr('Too many attempts. Wait ten minutes.')})
-            if not DASH.login_ok(data.get('user'), data.get('password')):
+            admin = DASH.login_ok(data.get('user'), data.get('password'))
+            viewer = None if admin else DASH.viewer_ok(data.get('user'), data.get('password'))
+            if not admin and not viewer:
                 DASH.fails.setdefault(ip, []).append(time.time())
                 time.sleep(1)
                 return self.send(401, {'error': tr('Username or password is incorrect')})
             secret = DASH.store.get('totp')
-            if secret and not sysm.totp_ok(secret, data.get('code')):
+            if admin and secret and not sysm.totp_ok(secret, data.get('code')):
                 if data.get('code'):
                     DASH.fails.setdefault(ip, []).append(time.time())
                     time.sleep(1)
@@ -2214,10 +2439,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(401, {'error': tr('Enter the code from your authenticator app'), 'need_code': True})
             tok = secrets.token_urlsafe(32)
             now = int(time.time())
-            DASH.store.x('INSERT INTO sessions (token, expires, created, last_seen, ip, label) VALUES (?,?,?,?,?,?)',
-                         (hashlib.sha256(tok.encode()).hexdigest(), now + 30 * 86400, now, now, ip, sysm.device_label(self.headers.get('User-Agent'))))
+            DASH.store.x('INSERT INTO sessions (token, expires, created, last_seen, ip, label, viewer) VALUES (?,?,?,?,?,?,?)',
+                         (hashlib.sha256(tok.encode()).hexdigest(), now + 30 * 86400, now, now, ip, sysm.device_label(self.headers.get('User-Agent')), viewer))
             log(f'logged in from {ip} ({sysm.device_label(self.headers.get("User-Agent"))})')
-            DASH.event('', 'info', 'login', tr('Logged in to the dashboard'), f'{sysm.device_label(self.headers.get("User-Agent"))} · {ip}')
+            DASH.event('', 'info', 'login', tr('Logged in to the dashboard'), (f'{viewer} · ' if viewer else '') + f'{sysm.device_label(self.headers.get("User-Agent"))} · {ip}')
             return self.send(200, {'ok': True, 'must_change': DASH.must_change()}, headers=self.cookie(tok, 30 * 86400))
         if u.path == '/api/logout':
             me = self.authed()
@@ -2226,6 +2451,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {'ok': True}, headers=self.cookie('', 0))
         if not self.authed():
             return self.send(401, {'error': tr('Please log in first')})
+        viewer = self.viewer()
+        if viewer and u.path not in VIEWER_POST:
+            return self.send(403, {'error': tr('This account can only look')})
         if u.path == '/api/account':
             ip = self.ip()
             if DASH.too_many(ip):
@@ -2237,16 +2465,81 @@ class Handler(BaseHTTPRequestHandler):
             user, pw = str(data.get('user') or '').strip(), str(data.get('password') or '')
             if not sysm.USERNAME_RE.match(user):
                 return self.send(400, {'error': tr('A username may only contain letters, digits, dots, hyphens and underscores (2-32 characters)')})
+            if DASH.store.x('SELECT 1 FROM viewers WHERE user = ?', (user.lower(),)):
+                return self.send(400, {'error': tr('User {0} already exists', user)})
             if pw and len(pw) < 10 or not pw and DASH.must_change():
                 return self.send(400, {'error': tr('Choose a password of at least 10 characters')})
             DASH.set_login(user, pw or str(data['current']))
-            DASH.store.x('DELETE FROM sessions WHERE token != ?', (self.authed(),))
+            DASH.store.x('DELETE FROM sessions WHERE token != ? AND viewer IS NULL', (self.authed(),))
             DASH.event('', 'warn', 'security', tr('Username or password of the dashboard changed'), self.who())
             return self.send(200, {'ok': True})
         if DASH.must_change():
             return self.send(403, {'error': tr('Choose your own password first'), 'must_change': True})
         if u.path == '/api/sites':
             return self.sites(data)
+        if u.path == '/api/server/remove':
+            try:
+                DASH.remove_server(str(data.get('server', '')))
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            DASH.event('', 'info', 'action', tr('Server {0} removed from the dashboard', data['server']), self.who())
+            return self.send(200, {'ok': True})
+        if u.path == '/api/block':
+            ip, on = str(data.get('ip', '')).strip(), bool(data.get('on'))
+            # never block your own address or that of one of your servers
+            own = [self.ip()] + [s['remote_ip'] for s in DASH.servers.values() if s.get('remote_ip')]
+            try:
+                if on:
+                    ip = blocklist.parse(ip, own)
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            names = [n for n, s in DASH.servers.items() if time.time() - s.get('received', 0) < 60 and 'blocked' in s] if data.get('server') == '*' else [str(data.get('server', NAME))]
+            errors = []
+            for n in names:
+                r = DASH.command(n, {'kind': 'block', 'ip': ip, 'on': on, 'own': own}, timeout=60)
+                if r.get('ok'):
+                    DASH.event(n, 'info', 'security', tr('{0} blocked', ip) if on else tr('{0} no longer blocked', ip), self.who())
+                else:
+                    errors.append(f"{n}: {r.get('error')}")
+            return self.send(502 if errors else 200, {'ok': not errors, 'error': '; '.join(errors)[:400]})
+        if u.path == '/api/config':
+            try:
+                backups, disks = clean_paths(data)
+            except (ValueError, AttributeError, TypeError) as e:
+                return self.send(400, {'error': str(e) if isinstance(e, ValueError) else tr('Invalid request')})
+            r = DASH.command(str(data.get('server', NAME)), {'kind': 'set_config', 'backups': backups, 'disks': disks})
+            return self.send(200 if r.get('ok') else 502, r)
+        if u.path == '/api/viewers':
+            user, pw = str(data.get('user') or '').strip().lower(), str(data.get('password') or '')
+            if data.get('remove'):
+                DASH.store.x('DELETE FROM viewers WHERE user = ?', (user,))
+                DASH.store.x('DELETE FROM sessions WHERE viewer = ?', (user,))
+                DASH.store.x('DELETE FROM push_subs WHERE viewer = ?', (user,))
+                DASH.event('', 'warn', 'security', tr('View-only account {0} removed', user), self.who())
+                return self.send(200, {'ok': True})
+            if not sysm.USERNAME_RE.match(user):
+                return self.send(400, {'error': tr('A username may only contain letters, digits, dots, hyphens and underscores (2-32 characters)')})
+            if len(pw) < 10:
+                return self.send(400, {'error': tr('Choose a password of at least 10 characters')})
+            if user == (DASH.store.get('user') or '').lower() or DASH.store.x('SELECT 1 FROM viewers WHERE user = ?', (user,)):
+                return self.send(400, {'error': tr('User {0} already exists', user)})
+            DASH.store.x('INSERT INTO viewers VALUES (?,?,?)', (user, make_hash(pw), int(time.time())))
+            DASH.event('', 'warn', 'security', tr('View-only account {0} added', user), self.who())
+            return self.send(200, {'ok': True})
+        if u.path == '/api/channels':
+            kind, cfg = str(data.get('kind', '')), DASH.notifier.channel_cfg()
+            if kind not in channels.FIELDS:
+                return self.send(400, {'error': tr('Invalid request')})
+            try:
+                cfg[kind] = channels.clean(kind, data, cfg.get(kind) or {})
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            DASH.store.put('channels', json.dumps(cfg))
+            if cfg[kind]['on']:  # try right away, so you see whether it works
+                n, err = DASH.notifier.send_channels({'title': tr('Test notification'), 'body': tr('Pulsr can reach you here.'), 'url': '/'}, kind)
+                if not n:
+                    return self.send(502, {'error': err})
+            return self.send(200, {'ok': True})
         if u.path == '/api/action':
             r = DASH.command(str(data.get('server', NAME)), {'kind': 'action', 'container': str(data.get('id', '')), 'action': str(data.get('action', '')),
                                                              'project': str(data.get('project', ''))}, timeout=90)
@@ -2288,7 +2581,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(400, {'error': tr('This does not look like a valid https address')})
                 DASH.store.put('heartbeat_url', hb or None)
                 DASH.hb = {'ok': None, 'ts': None, 'error': None}
-                if hb:  # meteen proberen, zodat je ziet of het werkt
+                if hb:  # try right away, so you see whether it works
                     try:
                         with urllib.request.urlopen(urllib.request.Request(hb, headers={'User-Agent': 'pulsr/1.0'}), timeout=15) as r:
                             r.read(256)
@@ -2374,7 +2667,7 @@ class Handler(BaseHTTPRequestHandler):
             sess = self.authed()
             pw = str(data.get('password', '') or '')
             if not pw and DASH.console_granted(sess):
-                pass  # dit apparaat heeft het wachtwoord onlangs al ingevuld
+                pass  # this device entered the password recently
             elif not pw:
                 return self.send(403, {'error': tr('Console password required'), 'need_password': True})
             elif not DASH.console_pw_ok(pw):
@@ -2419,8 +2712,8 @@ class Handler(BaseHTTPRequestHandler):
             endpoint = str(sub.get('endpoint', ''))
             if not endpoint.startswith('https://') or not (sub.get('keys') or {}).get('p256dh'):
                 return self.send(400, {'error': tr('Invalid subscription')})
-            DASH.store.x('INSERT OR REPLACE INTO push_subs VALUES (?,?,?,?)',
-                         (endpoint, json.dumps(sub), int(time.time()), str(data.get('label', ''))[:100]))
+            DASH.store.x('INSERT OR REPLACE INTO push_subs (endpoint, sub, created, label, viewer) VALUES (?,?,?,?,?)',
+                         (endpoint, json.dumps(sub), int(time.time()), str(data.get('label', ''))[:100], viewer))
             log('device subscribed to notifications:', str(data.get('label', ''))[:100])
             return self.send(200, {'ok': True})
         if u.path == '/api/push/unsubscribe':
@@ -2428,7 +2721,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {'ok': True})
         if u.path == '/api/push/test':
             n, err = DASH.notifier.send({'title': tr('Test notification'), 'body': tr('Pulsr notifications work on this device.'), 'url': '/', 'tag': 'test'},
-                                        only=str(data.get('endpoint', '')) or None)
+                                        only=str(data.get('endpoint', '')) or ('-' if viewer else None))
             if not n:
                 return self.send(502, {'error': err or tr('This device is not subscribed')})
             return self.send(200, {'ok': True})
@@ -2454,7 +2747,7 @@ def run_server():
     for fn in (DASH.local_loop, DASH.sites_loop, DASH.cleanup_loop, DASH.notifier.loop, DASH.heartbeat_loop, DASH.probe_loop):
         threading.Thread(target=fn, daemon=True).start()
     servers = []
-    for addr in LISTEN.split(','):  # bijvoorbeeld ook het Docker-netwerk, voor een proxy in een container
+    for addr in LISTEN.split(','):  # for example also the Docker network, for a proxy in a container
         host, _, port = addr.strip().rpartition(':')
         try:
             httpd = ThreadingHTTPServer((host or '0.0.0.0', int(port)), Handler)
@@ -2483,7 +2776,7 @@ if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['reset-2fa']:
         reset_2fa()
-    elif a:  # voor het pulsr-commando; wachtwoorden komen binnen via stdin, zodat ze niet in de proceslijst staan
+    elif a:  # for the pulsr command; passwords come in through stdin, so they are not in the process list
         st = Store(os.path.join(DATA_DIR, 'pulsr.sqlite'))
         if a[0] == 'set-login' and len(a) == 2:
             set_login(st, a[1], sys.stdin.readline().rstrip('\n'))
@@ -2493,6 +2786,11 @@ if __name__ == '__main__':
             st.put('console_pw', make_hash(pw) if pw else None)
         elif a[0] == 'set-lang' and len(a) == 2 and a[1] in i18n.NAMES:
             st.put('lang', a[1])
+        elif a[0] == 'db-copy' and len(a) == 2:
+            dst = sqlite3.connect(a[1])
+            with dst:
+                st.db.backup(dst)
+            dst.close()
         elif a[0] == 'set-auto' and len(a) == 2:
             if a[1] == 'on':
                 st.x('INSERT OR REPLACE INTO auto_deploy VALUES (?,?)', (f'{NAME}|pulsr', int(time.time())))

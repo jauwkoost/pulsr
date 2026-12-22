@@ -48,8 +48,9 @@ secret() { # question -> answer, not visible while typing
   printf '%s' "$a"
 }
 new_password() { # question minimum default -> password, asked twice
-  local a b
+  local a b n=0
   while :; do
+    n=$((n + 1)); [ "$n" -le 5 ] || die "No usable password was entered." "Er is geen bruikbaar wachtwoord ingevuld."
     a="$(secret "$1")"
     if [ -z "$a" ] && [ -n "$3" ]; then printf '%s' "$3"; return; fi
     if [ "${#a}" -lt "$2" ]; then warn "At least $2 characters." "Minstens $2 tekens." >&2; continue; fi
@@ -64,6 +65,25 @@ is_agent() { [ "$(get COMPOSE_FILE)" = docker-compose.agent.yml ]; }
 need_dashboard() { ! is_agent || die "Do this on the server with the dashboard: $(get PULSR_URL)" "Doe dit op de server met het dashboard: $(get PULSR_URL)"; }
 dc() { (cd "$DIR" && docker compose "$@"); }
 tool() { dc --progress quiet run --rm --no-deps -T dashboard python /app/pulsr.py "$@"; } # runs even when the dashboard is stopped
+# In the console of Pulsr itself, restarting Pulsr would cut off the command halfway. So that step runs on its own then.
+in_console() { [ "${PULSR_SESSION:-}" = 1 ] && command -v systemd-run >/dev/null && systemd-run --quiet --collect true >/dev/null 2>&1; }
+detached() { systemd-run --quiet --collect --setenv=HOME=/root --setenv=PATH="$PATH" "$@"; }
+dc_up() {
+  if in_console; then
+    warn "Pulsr restarts now, so this console drops for a moment." "Pulsr herstart nu, dus deze console valt even weg."
+    detached --working-directory="$DIR" docker compose up -d --remove-orphans "$@"
+  else dc up -d --remove-orphans "$@"; fi
+}
+get_image() { # commit -> pulsr:local, downloaded when it was released, otherwise built here
+  local c="$1" img="ghcr.io/jauwkoost/pulsr:sha-$1"
+  if [ "${PULSR_BUILD:-}" != 1 ] && [ -n "$c" ] && git -c safe.directory='*' -C "$DIR" remote get-url origin | grep -qiE 'github\.com[:/]jauwkoost/pulsr(\.git)?/?$' \
+    && docker pull -q "$img" >/dev/null 2>&1; then
+    docker tag "$img" pulsr:local; docker rmi "$img" >/dev/null 2>&1 || true
+    ok "Downloaded the ready-made image." "Kant-en-klaar image opgehaald."; return
+  fi
+  t "› building (this takes a minute the first time)" "› bouwen (de eerste keer duurt dit een minuutje)"
+  PULSR_COMMIT="$c" dc build -q
+}
 port_used() { if command -v ss >/dev/null; then ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; else (exec 4<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi; }
 who_listens() { ss -ltnpH "sport = :$1" 2>/dev/null | grep -o '(("[^"]*"' | head -1 | tr -d '("' || true; }
 local_ip() { ip -4 route get 1.1.1.1 2>/dev/null | grep -o 'src [0-9.]*' | cut -d' ' -f2 || true; }
@@ -157,8 +177,7 @@ cmd_setup() {
   put PULSR_PORT "$port"
   if [ -n "$domain" ] || [ -n "$(get PULSR_DOMAIN)" ]; then put PULSR_LISTEN "127.0.0.1:$port"; else put PULSR_LISTEN "0.0.0.0:$port"; fi
   put PULSR_CONSOLE "${console:-0}"
-  t "› building (this takes a minute the first time)" "› bouwen (de eerste keer duurt dit een minuutje)"
-  dc build -q dashboard
+  get_image "$(get PULSR_COMMIT)"
   printf '%s\n' "$pw" | tool set-login "$user"
   tool set-lang "$LANG_"
   tool set-auto "$([ -n "$auto" ] && echo on || echo off)"
@@ -229,8 +248,8 @@ setup_agent() { # name url token
   put COMPOSE_FILE docker-compose.agent.yml
   put PULSR_URL "$url"
   if yes_no "$(t "Allow the root console for this server in the dashboard?" "De root-console voor deze server toestaan in het dashboard?")" n; then put PULSR_CONSOLE 1; else put PULSR_CONSOLE 0; fi
-  t "› building (this takes a minute the first time)" "› bouwen (de eerste keer duurt dit een minuutje)"
-  dc up -d --build --quiet-pull --remove-orphans
+  get_image "$(get PULSR_COMMIT)"
+  dc up -d --remove-orphans
   sleep 6
   if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' pulsr-agent 2>/dev/null)" != "true 0" ]; then dc logs --tail 20 >&2; die "The agent did not start." "De agent start niet."; fi
   bold "Done!" "Klaar!"
@@ -403,7 +422,7 @@ cmd_update() {
   t "› fetching the latest version" "› nieuwste versie ophalen"
   "${g[@]}" fetch -q origin
   if [ -n "$to" ]; then # an agent goes to exactly the version of the dashboard, and only if it is really part of this repository
-    [[ "$to" =~ ^[0-9a-f]{40}$ ]] && "${g[@]}" merge-base --is-ancestor "$to" '@{u}' 2>/dev/null || die "Unknown version $to" "Onbekende versie $to"
+    [[ "$to" =~ ^[0-9a-f]{40}$ ]] && "${g[@]}" merge-base --is-ancestor "$to" origin/main 2>/dev/null || die "Unknown version $to" "Onbekende versie $to"
     if "${g[@]}" merge-base --is-ancestor "$to" HEAD && [ "$(get PULSR_COMMIT)" = "$("${g[@]}" rev-parse HEAD)" ]; then ok "Already up to date." "Al bijgewerkt."; return; fi
   fi
   [ -n "$to" ] || to='@{u}'
@@ -415,17 +434,90 @@ cmd_update() {
 
 cmd_rebuild() {
   root; installed
-  local c; c="$(git -c safe.directory='*' -C "$DIR" rev-parse HEAD)"
-  if ! PULSR_COMMIT="$c" dc build; then
+  local c g=(git -c safe.directory='*' -C "$DIR"); c="$("${g[@]}" rev-parse HEAD)"
+  # follow the released versions (branch stable), not every change on main
+  if [ "$("${g[@]}" rev-parse --abbrev-ref HEAD)" = main ] && "${g[@]}" rev-parse -q --verify origin/stable >/dev/null; then
+    "${g[@]}" checkout -q -B stable && "${g[@]}" branch -q -u origin/stable
+  fi
+  if ! get_image "$c"; then
     # back to the version that is still running, so the update stays visible and can be tried again
     [ -z "${1:-}" ] || git -c safe.directory='*' -C "$DIR" reset -q --hard "$1"
     die "Building failed. The current version keeps running; try again later." "Bouwen mislukt. De huidige versie blijft draaien; probeer het later opnieuw."
   fi
   put PULSR_COMMIT "$c"
+  if ! is_agent; then
+    if cmd_backup "" quiet; then find "$DIR/data/backups" -name 'pulsr-*.tar.gz' -printf '%T@ %p\n' | sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r -d '\n' rm -f; fi
+  fi
   dc up -d --remove-orphans
   docker image prune -f --filter "label=com.docker.compose.project=pulsr" >/dev/null 2>&1 || true
   ok "Pulsr is up to date." "Pulsr is bijgewerkt."
   if ! is_agent; then t "  Your other servers follow by themselves within a few minutes." "  Je andere servers volgen vanzelf binnen een paar minuten."; fi
+}
+
+# ---------------------------------------------------------------- backup
+BACKUP_FILES="config.json blocked.json vapid.pem images.json rollback.json durations.json"
+cmd_backup() { # [file] [quiet]
+  root; installed
+  local out="${1:-}" tmp f
+  mkdir -p "$DIR/data/backups"; chmod 700 "$DIR/data/backups"
+  [ -n "$out" ] || out="$DIR/data/backups/pulsr-$(date +%Y%m%d-%H%M%S).tar.gz"
+  tmp="$(mktemp -d "$DIR/data/.backup.XXXXXX")"; mkdir "$tmp/data"
+  if ! is_agent; then tool db-copy "/data/$(basename "$tmp")/data/pulsr.sqlite" || { rm -rf "$tmp"; return 1; }; fi
+  cp "$ENV" "$tmp/env"
+  for f in $BACKUP_FILES; do if [ -f "$DIR/data/$f" ]; then cp "$DIR/data/$f" "$tmp/data/"; fi; done
+  (umask 077; tar -C "$tmp" -czf "$out" env data) || { rm -rf "$tmp"; return 1; }
+  rm -rf "$tmp"
+  [ "${2:-}" = quiet ] && return
+  ok "Backup made: $out" "Back-up gemaakt: $out"
+  t "  It contains keys and passwords: keep it safe, preferably also on another machine." "  Er staan sleutels en wachtwoorden in: bewaar hem veilig, het liefst ook op een andere computer."
+}
+
+cmd_restore() { # file [--yes]
+  root
+  local f="${1:-}" tmp k v
+  [ -f "$f" ] || die "Use: pulsr restore <file>" "Gebruik: pulsr restore <bestand>"
+  if ! tar -tzf "$f" >/dev/null 2>&1 || tar -tzf "$f" | grep -qvE '^(env|data/([A-Za-z0-9_-]+\.(json|pem|sqlite))?)$' || tar -tvzf "$f" | grep -qE '^[^d-]'; then
+    die "This is not a Pulsr backup." "Dit is geen back-up van Pulsr."; fi
+  [ "${2:-}" = --yes ] || yes_no "$(t "Replace the settings and data of Pulsr on this server with this backup?" "De instellingen en gegevens van Pulsr op deze server vervangen door deze back-up?")" n || exit 0
+  mkdir -p "$DIR/data"; tmp="$(mktemp -d "$DIR/data/.restore.XXXXXX")"
+  tar -C "$tmp" --no-same-owner -xzf "$f"
+  common_env "$(sed -n "s/^PULSR_NAME='\(.*\)'\$/\1/p" "$tmp/env")" x
+  local keep=(PULSR_DIR PULSR_HOST_MOUNT PULSR_COMMIT) vals=()
+  for k in "${keep[@]}"; do vals+=("$(get "$k")"); done
+  (cd "$DIR" && docker compose down) >/dev/null 2>&1 || true
+  cp "$tmp/env" "$ENV"; chmod 600 "$ENV"
+  for v in "${!keep[@]}"; do put "${keep[$v]}" "${vals[$v]}"; done
+  rm -f "$DIR"/data/pulsr.sqlite*; cp "$tmp"/data/* "$DIR/data/"; rm -rf "$tmp"
+  LANG_="$(get PULSR_LANG)"; LANG_="${LANG_:-en}"
+  docker image inspect pulsr:local >/dev/null 2>&1 || get_image "$(get PULSR_COMMIT)"
+  dc up -d --remove-orphans
+  if ! is_agent; then wait_up; fi
+  ok "Restored." "Teruggezet."
+}
+
+# ---------------------------------------------------------------- key between the servers
+cmd_new_key() { # [--activate]
+  root; installed; need_dashboard
+  local k
+  if [ "${1:-}" = --activate ]; then
+    k="$(get PULSR_TOKEN_NEXT)"; [ -n "$k" ] || die "First run: sudo pulsr new-key" "Voer eerst uit: sudo pulsr new-key"
+    put PULSR_TOKEN "$k"; put PULSR_TOKEN_NEXT ""
+    dc up -d
+    ok "The new key is active. The old key no longer works." "De nieuwe sleutel is actief. De oude werkt niet meer."; return
+  fi
+  k="$(get PULSR_TOKEN_NEXT)"; [ -n "$k" ] || { k="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"; put PULSR_TOKEN_NEXT "$k"; }
+  bold "Step 1: on every other server" "Stap 1: op elke andere server"
+  printf '\n  sudo pulsr set-key %s\n\n' "$k"
+  t "  That server then shows as offline until step 2." "  Die server staat dan als offline in Pulsr tot stap 2."
+  bold "Step 2: on this server" "Stap 2: op deze server"
+  printf '\n  sudo pulsr new-key --activate\n\n'
+}
+
+cmd_set_key() { # key
+  root; installed; is_agent || die "Do this on the other servers. On the dashboard: pulsr new-key" "Doe dit op de andere servers. Op het dashboard: pulsr new-key"
+  [[ "${1:-}" =~ ^[A-Za-z0-9_-]{16,128}$ ]] || die "Invalid key." "Ongeldige sleutel."
+  put PULSR_TOKEN "$1"; dc up -d
+  ok "Key saved." "Sleutel opgeslagen."
 }
 
 # ---------------------------------------------------------------- the rest
@@ -435,6 +527,7 @@ cmd_add_server() {
   t "  Run this on the other server and answer the questions:" "  Voer dit uit op de andere server en beantwoord de vragen:"
   printf '\ncurl -fsSL %s | sudo bash -s -- --agent --lang %s --url %s --token %s\n\n' "$(install_url)" "$LANG_" "$(address)" "$(get PULSR_TOKEN)"
   t "  This command contains a secret key: do not share it." "  In deze opdracht staat een geheime sleutel: deel hem niet."
+  if [ "${PULSR_SESSION:-}" = 1 ]; then warn "Copying long lines from this console can break them. Better: menu (⋯) → Add server → Copy." "Lange regels kopiëren uit deze console kan ze breken. Beter: menu (⋯) → Server toevoegen → Kopiëren."; fi
   if [ -z "$(get PULSR_DOMAIN)" ]; then warn "Without a domain this only works on the same network, and unencrypted. For a server elsewhere: first run sudo pulsr domain" "Zonder domein werkt dit alleen in hetzelfde netwerk, en onversleuteld. Voor een server ergens anders: voer eerst sudo pulsr domain uit"; fi
 }
 
@@ -456,8 +549,8 @@ cmd_console() {
         local pw; pw="$(new_password "$(t "Console password (at least 10 characters)" "Consolewachtwoord (minstens 10 tekens)")" 10 "")"
         printf '%s\n' "$pw" | tool set-console-password
       fi
-      put PULSR_CONSOLE 1; dc up -d; ok "The console is on for this server." "De console staat aan voor deze server." ;;
-    off) put PULSR_CONSOLE 0; dc up -d; ok "The console is off for this server." "De console staat uit voor deze server." ;;
+      put PULSR_CONSOLE 1; dc_up; ok "The console is on for this server." "De console staat aan voor deze server." ;;
+    off) put PULSR_CONSOLE 0; dc_up; ok "The console is off for this server." "De console staat uit voor deze server." ;;
     *) die "Use: pulsr console on|off" "Gebruik: pulsr console on|off" ;;
   esac
 }
@@ -482,7 +575,7 @@ cmd_status() {
   root; installed
   if is_agent; then t "Agent \"$(get PULSR_NAME)\", reports to $(get PULSR_URL)" "Agent \"$(get PULSR_NAME)\", rapporteert aan $(get PULSR_URL)"
   else t "Dashboard \"$(get PULSR_NAME)\": $(address)" "Dashboard \"$(get PULSR_NAME)\": $(address)"; fi
-  git -c safe.directory='*' -C "$DIR" log -1 --format='%h (%s)'
+  t "Version $(cat "$DIR/app/VERSION") ($(get PULSR_COMMIT | cut -c1-7))" "Versie $(cat "$DIR/app/VERSION") ($(get PULSR_COMMIT | cut -c1-7))"
   dc ps
 }
 
@@ -491,6 +584,10 @@ cmd_uninstall() {
   yes_no "$(t "Remove Pulsr from this server?" "Pulsr van deze server verwijderen?")" n || exit 0
   docker ps -aq --filter label=pulsr.console | xargs -r docker rm -f >/dev/null
   dc --profile https down --rmi local
+  for i in iptables ip6tables; do
+    for c in INPUT DOCKER-USER; do while $i -D $c -j PULSR-BLOCK 2>/dev/null; do :; done; done
+    { $i -F PULSR-BLOCK && $i -X PULSR-BLOCK; } >/dev/null 2>&1 || true
+  done
   sed -i '/^# pulsr begin$/,/^# pulsr end$/d' /etc/caddy/Caddyfile 2>/dev/null && systemctl reload caddy 2>/dev/null || true
   if [ -f /etc/nginx/conf.d/pulsr.conf ]; then rm -f /etc/nginx/conf.d/pulsr.conf; systemctl reload nginx 2>/dev/null || true; fi
   rm -f /usr/local/bin/pulsr
@@ -507,6 +604,9 @@ usage() {
   add-server          show the command to add another server
   domain [name|off]   connect a domain with https
   password            choose a new username and password
+  backup [file]       back up settings and data
+  restore <file>      put a backup back
+  new-key             replace the secret key between your servers
   reset-2fa           turn off two-factor authentication (lost phone)
   console on|off      root console in the browser
   language en|nl      change the language
@@ -521,6 +621,9 @@ usage() {
   add-server          de opdracht tonen om nog een server toe te voegen
   domain [naam|off]   een domein koppelen met https
   password            een nieuwe gebruikersnaam en wachtwoord kiezen
+  backup [bestand]    back-up maken van instellingen en gegevens
+  restore <bestand>   een back-up terugzetten
+  new-key             de geheime sleutel tussen je servers vervangen
   reset-2fa           tweestapsverificatie uitzetten (telefoon kwijt)
   console on|off      root-console in de browser
   language en|nl      de taal wijzigen
@@ -535,6 +638,14 @@ main() {
   if [ -r "$ENV" ]; then LANG_="$(get PULSR_LANG)"; LANG_="${LANG_:-en}"
   elif [ -f "$ENV" ]; then case "${LC_ALL:-${LANG:-}}" in nl*) LANG_=nl ;; esac; [ "${1:-help}" = help ] || root; fi
   local c="${1:-help}"; [ $# -gt 0 ] && shift
+  # these need no answers, so inside the console they can run completely in the background
+  case "$c ${1:-}" in
+    update* | restart* | language* | auto-update* | set-key* | "new-key --activate")
+      if [ "$(id -u)" = 0 ] && in_console; then
+        detached bash "$SELF" "$c" "$@"
+        ok "Started in the background. This console may drop for a moment; it is done within a few minutes." "Op de achtergrond gestart. Deze console kan even wegvallen; binnen een paar minuten is het klaar."; exit
+      fi ;;
+  esac
   case "$c" in
     setup) cmd_setup "$@" ;;
     update) cmd_update "$@" ;;
@@ -543,6 +654,10 @@ main() {
     add-server) cmd_add_server ;;
     domain) cmd_domain "$@" ;;
     password) cmd_password ;;
+    backup) cmd_backup "$@" ;;
+    restore) cmd_restore "$@" ;;
+    new-key) cmd_new_key "$@" ;;
+    set-key) cmd_set_key "$@" ;;
     reset-2fa) root; installed; need_dashboard; tool reset-2fa ;;
     console) cmd_console "$@" ;;
     language) cmd_lang "$@" ;;

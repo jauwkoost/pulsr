@@ -1,6 +1,6 @@
-// Service worker: pushmeldingen, en de app-schil bewaren zodat het dashboard meteen opent (ook zonder verbinding).
-// De gegevens zelf (/api) worden nooit door de service worker bewaard.
-const CACHE = 'pulsr-v2';
+// Service worker: push notifications, and keeping the app shell so the dashboard opens right away (also without a connection).
+// The data itself (/api) is never stored by the service worker.
+const CACHE = 'pulsr-v3';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/apple-touch-icon.png',
   '/vendor/xterm.js', '/vendor/xterm.css', '/vendor/addon-fit.js', '/vendor/qrcode.js'];
 
@@ -15,7 +15,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (e.request.mode === 'navigate') {
-    // pagina: eerst het netwerk (altijd de nieuwste versie), bij geen verbinding de bewaarde versie
+    // page: the network first (always the latest version), the stored version without a connection
     e.respondWith(fetch(e.request).then((r) => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
       return r;

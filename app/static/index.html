@@ -36,7 +36,7 @@ a { color: inherit; }
 .muted { color: var(--mute); }
 .wrap { max-width: 1120px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
 
-/* ---------- kop met tabbladen */
+/* ---------- header with tabs */
 header.topbar { position: sticky; top: 0; z-index: 10; background: var(--head); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
 .bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; }
@@ -106,7 +106,7 @@ h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0; }
 .empty { color: var(--mute); font-size: 14px; padding: 14px 18px; }
 .err { color: var(--bad); }
 
-/* ---------- toestand */
+/* ---------- state */
 .hero { border-radius: var(--r); padding: 20px 20px 18px; background: color-mix(in srgb, var(--ok) 12%, var(--card)); box-shadow: var(--shadow); }
 .hero.warn { background: color-mix(in srgb, var(--warn) 14%, var(--card)); }
 .hero.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); }
@@ -138,7 +138,7 @@ h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0; }
 .pushban span { color: var(--mute); font-size: 14px; }
 .pb-b { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 
-/* ---------- overview van servers */
+/* ---------- overview of servers */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .scard { display: block; text-decoration: none; padding: 16px 18px 14px; }
 .scard:hover { background: var(--card2); }
@@ -176,7 +176,7 @@ h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0; }
 .sv-head h2 { font-size: 26px; letter-spacing: -0.02em; }
 .offline-note { background: color-mix(in srgb, var(--bad) 12%, var(--card)); color: var(--ink); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 
-/* ---------- grafiek */
+/* ---------- chart */
 .chartcard { margin-top: 12px; padding: 14px 16px 10px; }
 .chart-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
 .legend { display: flex; gap: 14px; font-size: 13px; color: var(--mute); flex-wrap: wrap; }
@@ -211,7 +211,7 @@ svg.chart text { font-size: 11px; fill: var(--faint); }
 .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--card2); color: var(--mute); margin-left: 6px; vertical-align: 1px; font-weight: 500; }
 .morebtn { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 12px; cursor: pointer; color: var(--cpu); font-weight: 550; border-radius: 0 0 var(--r) var(--r); }
 
-/* ---------- sites en back-ups */
+/* ---------- sites and backups */
 .srow { width: 100%; display: block; text-align: left; border: 0; background: none; cursor: pointer; padding: 13px 16px; border-top: 1px solid var(--line); }
 .srow:first-child { border-top: 0; }
 .srow:hover { background: var(--card2); }
@@ -234,7 +234,7 @@ svg.chart text { font-size: 11px; fill: var(--faint); }
 .bk .when { text-align: right; font-size: 13.5px; white-space: nowrap; }
 .bk .when.old { color: var(--bad); font-weight: 600; }
 
-/* ---------- paneel (container of site) */
+/* ---------- sheet (container or site) */
 .sheet-back { position: fixed; inset: 0; background: rgba(10,15,20,.5); z-index: 20; display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease-out; }
 .sheet { background: var(--card); width: 100%; max-width: 980px; height: 92vh; height: 92dvh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column;
   padding: 0 18px calc(14px + env(safe-area-inset-bottom)); animation: up .25s cubic-bezier(.2,.8,.2,1); }
@@ -275,7 +275,7 @@ svg.chart text { font-size: 11px; fill: var(--faint); }
 .sheet-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .sheet .strip { height: 26px; }
 
-/* ---------- apps, systeem, beveiliging */
+/* ---------- apps, system, security */
 .arow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); cursor: default; }
 .arow:first-child { border-top: 0; }
 .arow[role=button] { cursor: pointer; }
@@ -298,6 +298,7 @@ svg.chart text { font-size: 11px; fill: var(--faint); }
 .secbox p { font-size: 14px; margin: 8px 0 12px; }
 .row2 { display: flex; gap: 8px; }
 .row2 input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font-size: 17px; letter-spacing: .1em; }
+#bform input { letter-spacing: 0; }
 .aform { padding: 4px 0 12px; display: grid; gap: 8px; }
 .aform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mute); }
 .aform input { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 9px 12px; font-size: 16px; color: var(--ink); }
@@ -311,7 +312,7 @@ svg.chart text { font-size: 11px; fill: var(--faint); }
 #jlog { min-height: 200px; }
 .login input[hidden] { display: none; }
 
-/* ---------- linkjes, voortgang, timeline, instellingen */
+/* ---------- links, progress, timeline, settings */
 .crow { grid-template-columns: auto 1fr auto auto auto; }
 .olink { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; text-decoration: none; color: var(--cpu); font-size: 16px; font-weight: 700; }
 .olink:hover { background: var(--card); }
@@ -350,7 +351,7 @@ svg.chart text { font-size: 11px; fill: var(--faint); }
 .times label { flex: 1; font-size: 13px; color: var(--mute); display: flex; flex-direction: column; gap: 4px; }
 .times input { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 10px; font-size: 16px; }
 
-/* ---------- apps-pagina, onderbalk, verversen */
+/* ---------- apps page, bottom bar, refresh */
 .aq { width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 11px 14px; font-size: 16px; margin-bottom: 4px; }
 .appgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .app { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-decoration: none; min-width: 0; }
@@ -371,8 +372,8 @@ body { touch-action: manipulation; }
 @media (max-width: 760px) {
   .tabs { display: none; }
   .bar-row { height: 50px; }
-  /* Op de telefoon scrolt alleen het middenstuk; de balken staan gewoon in de pagina. Na het toetsenbord zet iOS
-     elementen met position: fixed of sticky soms op de verkeerde plek (WebKit-fout in iOS 26), dus die gebruiken we hier niet. */
+  /* On a phone only the middle part scrolls; the bars are part of the page. After the keyboard, iOS sometimes puts
+     elements with position: fixed or sticky in the wrong place (WebKit bug in iOS 26), so we do not use those here. */
   html, body { height: 100%; overflow: hidden; }
   #root { height: 100%; display: flex; flex-direction: column; overflow-y: auto; }
   #root > .topbar { position: relative; flex: none; }
@@ -432,7 +433,7 @@ body { touch-action: manipulation; }
 .term-pw .err { color: #ef6a5a; min-height: 20px; }
 .vh { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
-/* ---------- inloggen */
+/* ---------- log in */
 .login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
 .login form { width: min(340px, 100%); }
 .login img { width: 56px; height: 56px; border-radius: 14px; margin-bottom: 18px; }
@@ -443,7 +444,7 @@ body { touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--cpu); outline-offset: 2px; }
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 11px 16px; border-radius: 12px; z-index: 60; font-size: 14px; max-width: calc(100% - 32px); }
 
-/* ---------- telefoon */
+/* ---------- phone */
 @media (max-width: 760px) {
   .meters { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .meter { padding: 12px 14px 14px; }
@@ -463,6 +464,12 @@ body { touch-action: manipulation; }
 .steps { margin: 0 0 14px; padding-left: 20px; } .steps li { margin: 4px 0; }
 .login .aform label { text-align: left; }
 .aform .err { margin: 8px 0 0; }
+/* view-only account: nothing to change */
+.viewer :is([data-mute], [data-siteadd], [data-sitedel], [data-lsearch], [data-scan], [data-smart], [data-ag="edit"], .logbar, .logwrap) { display: none !important; }
+.cfgrow { border-top: 1px solid var(--line); padding: 12px 0; } .cfgrow:first-child { border-top: 0; } .cfgrow .btn { justify-self: start; }
+.why { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 14px; }
+.chan { border-top: 1px solid var(--line); } .chan summary { padding: 12px 0; cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 560; list-style: none; } .chan summary .muted { margin-left: auto; font-weight: 400; }
+.news { font-size: 13.5px; margin: 8px 0; } .news summary { cursor: pointer; color: var(--mute); } .news b { display: block; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -486,9 +493,9 @@ async function api(path, opts = {}) {
   if (!r.ok || j.ok === false) { const err = new Error(j.error || '«Something went wrong»'); err.data = j; throw err; }
   return j;
 }
-// wat er scrolt: op de telefoon het middenstuk, op een groot scherm de pagina zelf
+// what scrolls: the middle part on a phone, the page itself on a large screen
 const scroller = () => { const m = $('#app'); return m && getComputedStyle(m).overflowY === 'auto' ? m : document.scrollingElement; };
-// een invoerveld eerst loslaten voordat het verdwijnt, anders blijft iOS rekenen met een open toetsenbord
+// let go of an input before it disappears, otherwise iOS keeps assuming an open keyboard
 function hideKeyboard() { const a = document.activeElement; if (a && a !== document.body) a.blur(); }
 document.addEventListener('focusout', () => setTimeout(() => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
@@ -504,7 +511,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pulsr.' + k, JSON.stringify(v)); } catch (e) {} },
 };
 
-// ---------- bijwerken zonder knipperen: alleen wat echt anders is wordt aangepast
+// ---------- update without flicker: only what really differs is changed
 function morph(el, html) {
   if (el._html === html) return;
   el._html = html;
@@ -536,11 +543,11 @@ function patchKids(a, b) {
   }
   for (let i = an.length - 1; i >= bn.length; i--) a.removeChild(an[i]);
 }
-// plaatjes die niet laden onthouden, zodat ze niet steeds opnieuw geprobeerd worden (en knipperen)
+// remember pictures that do not load, so they are not tried again and again (and flicker)
 const badIcons = new Set();
 function iconFail(img) { badIcons.add(img.getAttribute('src')); img.replaceWith(Object.assign(document.createElement('span'), { className: 'ic', textContent: img.dataset.l, style: 'background:' + img.dataset.c })); }
 
-// ---------- opmaak van getallen
+// ---------- number formatting
 function bytes(n, d = 1) {
   if (n == null) return '–';
   const u = ['B', 'kB', 'MB', 'GB', 'TB']; let i = 0;
@@ -572,7 +579,7 @@ function ago(ts) {
   if (diff < 7) return `${d.toLocaleDateString(LOCALE, { weekday: 'long' })} ${time}`;
   return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) + ' ' + time;
 }
-// zelfde regel als op de server: let ook op de vrije ruimte, niet alleen op het percentage
+// same rule as on the server: also look at the free space, not only at the percentage
 function diskLevel(d) {
   if (!d?.size) return '';
   const pct = 100 * d.used / d.size;
@@ -586,7 +593,7 @@ function statusNl(st) {
     .replace(/Less than a second/, '1 sec').replace(/About an? /, '1 ').replace(/ seconds?/, ' sec').replace(/ minutes?/, ' min').replace(/ hours?/, ' «hr»').replace(/ days?/, ' d').replace(/ weeks?/, ' wk').replace(/ months?/, ' «mo»').replace(/ years?/, ' «yr»')
     .replace(/ ago/, ' «ago»').replace(' (healthy)', '').replace(' (unhealthy)', ' · «problem»').replace(/\(health: starting\)/, '· «starting»');
 }
-// soort container voor de filters
+// kind of container for the filters
 function cKind(c) {
   if (c.state === 'restarting' || c.health === 'unhealthy') return 'bad';
   if (c.state === 'running') return 'run';
@@ -599,7 +606,7 @@ function cDot(c) {
 }
 const cKey = (server, c) => `c:${server}/${c.name}`;
 
-// ---------- toestand
+// ---------- state
 const S = {
   state: null, hist: {}, ranges: store.get('ranges', {}), sort: store.get('sort', 'status'), filter: {}, query: {},
   showAll: {}, sheet: null, shell: null, showMuted: false, lastOk: 0, failed: false, push: 'unsupported',
@@ -607,6 +614,8 @@ const S = {
 };
 const muted = () => new Set(S.state?.muted || []);
 
+// the line that looks most like a cause (same as reason_short in pulsr.py)
+const reasonShort = (l) => l.find((x) => /error|fatal|exception|can't|cannot|could not|failed|denied|refused|missing|invalid|no such|not found|panic/i.test(x)) || l[l.length - 1];
 function problems(st) {
   const out = []; const m = muted();
   const add = (p) => { p.muted = !!(p.key && m.has(p.key)); out.push(p); };
@@ -632,9 +641,11 @@ function problems(st) {
     for (const [mount, days] of Object.entries(s.forecast || {})) if (days < 14) add({ lvl: days < 3 ? 'bad' : 'warn', server: s.name, what: `«Disk ${mount} is filling up»`, why: `«in about ${Math.max(1, Math.round(days))} days at this rate»`, go });
     for (const c of s.containers || []) {
       const p = { server: s.name, what: c.name, key: cKey(s.name, c), go: { sheet: ['c', s.name, c.id] } };
-      if (c.state === 'restarting') add({ ...p, lvl: 'bad', why: '«keeps restarting|b»' });
-      else if (c.health === 'unhealthy') add({ ...p, lvl: 'bad', why: '«is running, but reports a problem»' });
-      else if (c.state === 'exited' && /Exited \((?!0\))/.test(c.status) && !/weeks?|months?/.test(c.status)) add({ ...p, lvl: 'warn', why: statusNl(c.status) });
+      const why = c.why?.length ? ` · ${reasonShort(c.why)}` : '';
+      if (c.major) add({ server: s.name, lvl: 'warn', what: c.name, why: `«big new version ready: ${c.major.from} → ${c.major.to}»`, key: `major:${s.name}/${c.name}:${/\d+/.exec(c.major.to)?.[0]}`, go: p.go });
+      if (c.state === 'restarting') add({ ...p, lvl: 'bad', why: '«keeps restarting|b»' + why });
+      else if (c.health === 'unhealthy') add({ ...p, lvl: 'bad', why: '«is running, but reports a problem»' + why });
+      else if (c.state === 'exited' && /Exited \((?!0\))/.test(c.status) && !/weeks?|months?/.test(c.status)) add({ ...p, lvl: 'warn', why: statusNl(c.status) + why });
     }
     for (const b of s.backups || []) {
       const p = { server: s.name, what: `«Backup» ${b.name}`, key: `b:${s.name}/${b.name}`, go };
@@ -646,14 +657,14 @@ function problems(st) {
   if (hb?.set && hb.ok === false) add({ lvl: 'warn', what: '«External monitoring gets no signal»', why: hb.error || '«the address is not reachable»', key: 'heartbeat', go: { sheet: ['set'] } });
   for (const x of st.sites) {
     const p = { site: x.url, what: x.name, key: `s:${x.url}`, go: { sheet: ['s', x.url] } };
-    if (x.ts && !x.ok && x.auto && !x.seen) continue;  // zelf gevonden, nog nooit bereikbaar geweest
+    if (x.ts && !x.ok && x.auto && !x.seen) continue;  // found automatically, never been reachable
     if (x.ts && !x.ok) add({ ...p, lvl: 'bad', why: '«not reachable»' + (x.error ? ` · ${x.error}` : '') });
     else if (x.cert_days != null && x.cert_days < 14) add({ ...p, lvl: x.cert_days < 5 ? 'bad' : 'warn', why: `«certificate expires in» ${plural(x.cert_days, '«day»', '«days»')}` });
   }
   return out;
 }
 
-// ---------- tabbladen (in de adresbalk, zodat terug werkt)
+// ---------- tabs (in the address bar, so going back works)
 function tabFromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('server/')) return 'srv:' + h.slice(7);
@@ -674,7 +685,7 @@ window.addEventListener('hashchange', () => {
   const t = tabFromHash(); if (t.startsWith('srv:')) store.set('lastServer', t.slice(4));
   render();
 });
-// vanaf het beginscherm openen: terug naar de pagina van de vorige keer
+// opened from the home screen: back to the page of last time
 if (!location.hash && store.get('lastHash', '')) history.replaceState(null, '', store.get('lastHash', ''));
 
 function shell() {
@@ -696,7 +707,7 @@ function toggleMenu() {
   const old = $('.menu'); if (old) { old.remove(); return; }
   const m = document.createElement('div'); m.className = 'menu';
   const pushLabel = { on: '«Turn off notifications on this device»', off: '«Turn on notifications»', install: '«Turn on notifications»', denied: '«Notifications are blocked in your settings»', unsupported: '', insecure: '' }[S.push];
-  m.innerHTML = `${pushLabel ? `<button data-m="push">${pushLabel}</button>` : ''}${S.push === 'on' ? '<button data-m="pushtest">«Send test notification»</button>' : ''}<button data-m="add">«Add server»</button>${S.install ? '<button data-m="install">«Install as app»</button>' : ''}<button data-m="set">«Settings and notifications»</button><button data-m="sec">«Security and devices»</button><button data-m="refresh">«Refresh now»</button><button data-m="muted">${S.showMuted ? '«Hide ignored alerts»' : '«Show ignored alerts»'}</button><button data-m="logout">«Log out»</button>`;
+  m.innerHTML = `${pushLabel ? `<button data-m="push">${pushLabel}</button>` : ''}${S.push === 'on' ? '<button data-m="pushtest">«Send test notification»</button>' : ''}${S.state?.viewer ? '' : '<button data-m="add">«Add server»</button>'}${S.install ? '<button data-m="install">«Install as app»</button>' : ''}${S.state?.viewer ? '' : '<button data-m="set">«Settings and notifications»</button><button data-m="sec">«Security and devices»</button>'}<button data-m="refresh">«Refresh now»</button><button data-m="muted">${S.showMuted ? '«Hide ignored alerts»' : '«Show ignored alerts»'}</button><button data-m="logout">«Log out»</button>`;
   m.onclick = async (e) => {
     const k = e.target.dataset.m; m.remove();
     if (k === 'push') S.push === 'on' ? pushOff() : pushOn();
@@ -729,7 +740,7 @@ function renderTabs(pr) {
   const html = tabs.map(([id, label, b]) => `<a class="tab ${id === cur ? 'on' : ''}" href="${hashFor(id)}">${label}${b}</a>`).join('');
   const el = $('#tabs');
   morph(el, html);
-  // onderbalk op de telefoon: Overzicht, Apps, Servers, Sites, Tijdlijn
+  // bottom bar on a phone: Overview, Apps, Servers, Sites, Timeline
   const last = st.servers.find((x) => x.name === store.get('lastServer', '')) || st.servers[0];
   const srvBadge = badge(pr.filter((p) => p.server));
   const ic = {
@@ -758,6 +769,7 @@ setInterval(updateLive, 1000);
 
 function render() {
   const st = S.state; if (!st) return;
+  document.body.classList.toggle('viewer', !!st.viewer);
   shell();
   const pr = problems(st);
   setBadge(pr.filter((p) => !p.muted).length);
@@ -771,7 +783,7 @@ function render() {
   updateLive();
 }
 
-// ---------- meldingen
+// ---------- alerts
 function attnHtml(pr, withServer) {
   const all = problems(S.state);
   const vis = pr.filter((p) => !p.muted || S.showMuted).sort((a, b) => (a.lvl === 'bad' ? 0 : 1) - (b.lvl === 'bad' ? 0 : 1));
@@ -861,7 +873,7 @@ function backupRow(b, server) {
     <div class="when ${old ? 'old' : ''}">${b.last ? ago(b.last) : '«nothing found»'}</div></div>`;
 }
 
-// ---------- één server
+// ---------- one server
 function renderServer(name, pr) {
   const s = S.state.servers.find((x) => x.name === name); if (!s) return;
   const app = $('#app');
@@ -903,7 +915,7 @@ function renderServer(name, pr) {
   const conBtn = s.console && S.state.console_ready && !off ? `<button class="btn conbtn" data-console="${esc(s.name)}"><span aria-hidden="true">›_</span> Console</button>` : '';
   const head = `<h2 class="${S.state.servers.length > 1 ? 'dupname' : ''}">${sn(s.name)}</h2><span class="muted">${esc(h.os || '')}${h.uptime ? ` · «up» ${dur(h.uptime)}` : ''}${h.cores ? ` · ${h.cores} «cores»` : ''}</span>${conBtn}`;
   setHtml('#sv-head', head);
-  morph($('#sv-off'), off ? `<div class="offline-note"><b>«No more measurements.»</b> «The last one arrived ${dur(s.age)} ago. Is the server or the agent down?»</div>` : '');
+  morph($('#sv-off'), off ? `<div class="offline-note"><b>«No more measurements.»</b> «The last one arrived ${dur(s.age)} ago. Is the server or the agent down?»${!s.local && s.age > 60 && !S.state.viewer ? `<div><button class="btn sm" data-rmserver="${esc(s.name)}" style="margin-top:10px">«Remove this server»</button></div>` : ''}</div>` : '');
   const memP = h.mem_total ? 100 * h.mem_used / h.mem_total : null;
   const d = (h.disks || []).find((x) => x.mount === '/');
   const diskP = d?.size ? 100 * d.used / d.size : null;
@@ -917,6 +929,7 @@ function renderServer(name, pr) {
   setHtml('#sv-apps', appsHtml(s));
   setHtml('#sv-sys', systemHtml(s) + securityHtml(s));
   fillContainers(name);
+  const cfgBtn = s.config && s.actions !== false && !off ? `<button class="btn sm conbtn" data-cfg="${esc(s.name)}">«Set up»</button>` : '';
   const extraDisks = (h.disks || []).filter((x) => x.mount !== '/');
   morph($('#sv-extra'), `
     ${extraDisks.length ? `<div class="sec-h"><h2>«Disks»</h2></div><div class="card">${extraDisks.map((x) => {
@@ -926,7 +939,7 @@ function renderServer(name, pr) {
     }).join('')}</div>` : ''}
     ${procHtml(s)}
     ${smartHtml(s)}
-    ${(s.backups || []).length ? `<div class="sec-h"><h2>«Backups»</h2></div><div class="card">${s.backups.map((b) => backupRow(b, '')).join('')}</div>` : ''}`);
+    ${(s.backups || []).length || cfgBtn ? `<div class="sec-h"><h2>«Backups and disks»</h2>${cfgBtn}</div><div class="card">${(s.backups || []).map((b) => backupRow(b, '')).join('') || '<div class="empty">«Choose which backups Pulsr should watch. You get a warning when one is too old.»</div>'}</div>` : ''}`);
   drawChart(name);
 }
 
@@ -1013,7 +1026,7 @@ function fillContainers(name) {
   }
 }
 
-// ---------- apps en systeem
+// ---------- apps and system
 function setHtml(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (el) morph(el, html); }
 function fcText(s, mount) {
   const d = (s.forecast || {})[mount];
@@ -1095,7 +1108,7 @@ function securityHtml(s) {
   const rows = [];
   const row = (dot, title, sub, extra = '', fix = null) => {
     if (fix) { const id = `${s.name}:${rows.length}`; S.fixes[id] = { lvl: dot === 'warn' || dot === 'bad' ? dot : 'warn', server: s.name, what: title.replace(/<[^>]+>/g, ''), why: fix.why, fix: fix.cmd, after: fix.after }; extra = `role="button" tabindex="0" data-fixid="${esc(id)}"`; sub = sub.replace(/<code>.*<\/code>/, '').replace(/ · $/, '') + (sub ? ' · ' : '') + '«tap for the solution»'; }
-    return `<div class="arow" ${extra}><span class="st ${dot}"></span><div class="tx"><div class="nm">${title}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${fix ? '<span class="chev">›</span>' : ''}</div>`;
+    return `<div class="arow" ${extra}><span class="st ${dot}"></span><div class="tx"><div class="nm">${title}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${fix || extra ? '<span class="chev">›</span>' : ''}</div>`;
   };
   const exp = s.exposed || [];
   const dockerOpen = exp.some((e) => !e.expected && e.what !== 'SSH');
@@ -1106,6 +1119,11 @@ function securityHtml(s) {
   const sd = sec.sshd;
   if (sd) rows.push(row(sd.password && sd.root === 'yes' ? 'warn' : '', `SSH: ${sd.password ? '«password login is allowed»' : '«keys only|a»'}`, `«root» ${({ yes: '«may log in»', no: '«may not log in»', 'prohibit-password': '«keys only|b»', 'without-password': '«keys only|b»' })[sd.root] || esc(sd.root || '?')}${sd.port && sd.port !== '22' ? ` · «port» ${esc(sd.port)}` : ''}`, '',
     sd.password ? { why: '«With keys only, attackers can no longer guess passwords. You log in with your own SSH key.»', cmd: "printf 'PasswordAuthentication no\\nKbdInteractiveAuthentication no\\nPermitRootLogin prohibit-password\\n' | sudo tee /etc/ssh/sshd_config.d/10-pulsr.conf && sudo sshd -t && sudo systemctl reload ssh", after: '<b>«Check first»:</b> «can you already log in with your key (without a password)? Keep your current SSH session open until you have logged in again in a second window. The console in Pulsr keeps working.»' } : null));
+  if (s.blocked && s.actions !== false) {
+    const open = (y.ssh?.ips || []).filter((x) => !isBlocked(s, x.ip)).length;
+    rows.push(row(s.blocked.length ? '' : 'off', '«Block IP addresses»', [s.blocked.length ? plural(s.blocked.length, '«IP address blocked»', '«IP addresses blocked»') : '',
+      open ? plural(open, '«address tried to log in»', '«addresses tried to log in»') : ''].filter(Boolean).join(' · ') || '«keep someone away from this server»', `role="button" tabindex="0" data-block="${esc(s.name)}"`));
+  }
   const f = sec.fail2ban;
   rows.push(f ? row(f.active ? '' : 'warn', f.active ? '«fail2ban is blocking attackers»' : '«fail2ban is not running»', f.active ? `${f.banned ?? 0} «IP addresses blocked now»${f.total ? ` · ${f.total} «in total»` : ''}` : '<code>sudo systemctl enable --now fail2ban</code>')
     : row('off', '«fail2ban is not installed»', `«blocks IP addresses after too many failed logins»${y.ssh?.failed > 100 ? ` (${y.ssh.failed} «failed attempts today)»` : ''}`, '',
@@ -1116,7 +1134,7 @@ function securityHtml(s) {
   if (ts) rows.push(row(ts.state === 'Running' ? '' : 'warn', ts.state === 'Running' ? `«Tailscale: connected as» ${esc(ts.name?.split('.')[0] || ts.host || '')}` : `Tailscale: ${ts.state === 'NeedsLogin' ? '«still has to log in»' : esc(ts.state || '«unknown»')}`,
     ts.state === 'Running' ? `${esc(ts.ip || '')} · ${ts.peers.filter((p) => p.online).length} «of ${ts.peers.length} other devices online»${ts.peers.length ? ': ' + ts.peers.slice(0, 4).map((p) => esc(p.name) + (p.online ? '' : ' («off)»')).join(', ') : ''}` : 'start: <code>sudo tailscale up</code> «and open the link that appears»'));
   else rows.push(row('off', '«Tailscale is not installed»', '«tap for more · safe access to your home server, also on the road»', 'role="button" tabindex="0" data-tshelp="1"'));
-  // poorten
+  // ports
   const pr = s.probe || {};
   const what = {};
   for (const c of s.containers || []) for (const p of c.pub || []) what[p.port] = c.name;
@@ -1161,7 +1179,7 @@ async function startJob(server, kind, target) {
   } catch (e) { toast(e.message); }
 }
 
-// ---------- voortgang
+// ---------- progress
 function etaText(sec) {
   if (sec == null) return '«a little longer»';
   if (sec < 60) return '«less than a minute left»';
@@ -1179,9 +1197,9 @@ function progBig(job) {
     <div class="pinfo"><span>${p == null ? '«Busy…»' : `${Math.round(p * 100)}% · ${phase}`}</span><span>${p == null && !job.expected ? `«started|a» ${ago(job.started)}` : etaText(job.eta)}</span></div></div>`;
 }
 
-// ---------- snelkoppelingen
+// ---------- shortcuts
 function shortcutsHtml() {
-  // eerst de groepen uit Homepage, daarna wat het dashboard zelf vond en nog niet in Homepage staat
+  // first the groups from Homepage, then what the dashboard found itself and is not in Homepage yet
   const groups = [], known = new Set();
   const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
   for (const s of S.state.servers) for (const g of s.homepage?.groups || []) {
@@ -1202,7 +1220,7 @@ function shortcutsHtml() {
 function sn(name) { return esc(S.state?.ui?.labels?.[name] || name); }
 function hue(name) { let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 45%)`; }
 
-// ---------- alle apps en websites
+// ---------- all apps and websites
 function allApps() {
   const st = S.state; if (!st) return [];
   const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
@@ -1216,12 +1234,12 @@ function allApps() {
   };
   for (const s of st.servers) for (const g of s.homepage?.groups || []) for (const i of g.items) add({ ...i, group: g.name });
   for (const s of st.servers) for (const c of s.containers || []) if (c.url) add({ name: c.name, href: c.url, group: s.name, server: s.name, state: c.state });
-  // elk domein uit npm en Caddy, ook als het niet bij een container hoort
+  // every domain from the proxies, also if it does not belong to a container
   const pretty = (h) => { const parts = h.split('.'); const n = parts.length > 2 ? parts[0] : h; return n.charAt(0).toUpperCase() + n.slice(1); };
   for (const s of st.servers) for (const p of s.proxies || []) add({ name: pretty(host(p.url)), href: p.url, group: s.name, server: s.name, weak: true });
   for (const x of st.sites) add({ name: x.name, href: x.url, group: WEB });
   for (const s of st.servers) for (const c of s.containers || []) if (!c.url && c.lan_url) add({ name: c.name, href: c.lan_url, group: LAN, server: s.name, state: c.state, lan: true, weak: true });
-  // status: uit de sitecontrole, anders of de container draait
+  // status: from the site check, otherwise whether the container runs
   for (const it of out) {
     const site = st.sites.find((x) => host(x.url) === host(it.href));
     it.status = site?.ts ? (site.ok ? 'ok' : 'down') : it.state ? (it.state === 'running' ? 'ok' : 'down') : '';
@@ -1349,11 +1367,12 @@ async function renderTimeline() {
   setHtml('#tl', html || '<div class="empty">«Nothing has happened yet. Alerts, restarts, updates and actions will appear here.»</div>');
 }
 
-// ---------- instellingen: stille uren
+// ---------- settings
 async function renderSetSheet() {
   const body = $('#sheet-body'); if (!body) return;
   let d;
-  try { d = await api('/api/settings'); } catch (e) { body.innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
+  let ch;
+  try { [d, ch] = await Promise.all([api('/api/settings'), api('/api/channels')]); } catch (e) { body.innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
   const q = d.quiet || {};
   body.innerHTML = `
     <div class="sheet-h"><div><div class="t">«Settings»</div><div class="s">«Notifications, language and names»</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
@@ -1389,7 +1408,10 @@ async function renderSetSheet() {
     <div class="secbox">
       <div class="sec-t"><b>«Push notifications on this device»</b><span class="muted">${{ on: '«on»', off: '«off»', install: '«add to home screen first»', denied: '«blocked in your settings»', unsupported: '«not possible»', insecure: '«needs a domain with https»' }[S.push]}</span></div>
       <div class="acts" style="margin:10px 0 0">${S.push === 'on' ? '<button class="btn" data-m2="pushtest">«Send test notification»</button><button class="btn" data-m2="push">«Turn off»</button>' : S.push === 'off' ? '<button class="btn pri" data-m2="push">«Turn on»</button>' : ''}</div>
-    </div>`;
+    </div>
+    ${channelsHtml(ch.channels)}
+    <p class="muted" style="font-size:12.5px;text-align:center">Pulsr ${esc(S.state.version || '')} · <a href="https://github.com/jauwkoost/pulsr/blob/main/${LANG === 'nl' ? 'CHANGELOG.nl.md' : 'CHANGELOG.md'}" target="_blank" rel="noopener">«What is new»</a></p>`;
+  body.querySelectorAll('[data-chan]').forEach((f) => { f.onsubmit = saveChannel; });
 }
 function hbText(h) {
   if (!h?.url) return '«off»';
@@ -1455,7 +1477,7 @@ function siteRow(x) {
   </button>`;
 }
 
-// ---------- grafiek
+// ---------- chart
 async function loadHistory(name) {
   const r = S.ranges[name] || '24h';
   try {
@@ -1524,19 +1546,19 @@ function drawChart(name) {
   svg.onpointerup = (e) => { if (e.pointerType !== 'mouse') hideT = setTimeout(hide, 2500); };
 }
 
-// ---------- paneel
+// ---------- sheet
 function openSheet(kind, a, b) {
   closeSheet(true);
   S.sheet = kind === 'c' ? { kind, server: a, id: b, filter: '', live: false } : kind === 's' ? { kind, url: a }
-    : kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' ? { kind } : kind === 'ls' ? { kind, server: a } : { kind, server: a, target: b };
+    : kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' ? { kind } : kind === 'cfg' || kind === 'block' ? { kind, server: a } : kind === 'ls' ? { kind, server: a } : { kind, server: a, target: b };
   const back = document.createElement('div'); back.className = 'sheet-back'; back.id = 'sheet';
-  back.innerHTML = `<div class="sheet ${kind === 's' || kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' ? 'small' : ''}" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body" id="sheet-body"></div></div>`;
+  back.innerHTML = `<div class="sheet ${kind === 's' || kind === 'sec' || kind === 'set' || kind === 'fix' || kind === 'add' || kind === 'cfg' || kind === 'block' ? 'small' : ''}" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body" id="sheet-body"></div></div>`;
   back.addEventListener('click', (e) => { if (e.target === back) closeSheet(); });
   document.body.appendChild(back);
   document.body.style.overflow = 'hidden';
   swipeToClose(back.querySelector('.sheet'));
   if (!history.state?.sheet) history.pushState({ sheet: true }, '');
-  if (kind === 'sec') renderSecSheet(); else if (kind === 'add') renderAddSheet(); else if (kind === 'set') renderSetSheet(); else if (kind !== 'fix') renderSheet();
+  if (kind === 'sec') renderSecSheet(); else if (kind === 'add') renderAddSheet(); else if (kind === 'cfg') renderCfgSheet(); else if (kind === 'block') renderBlockSheet(); else if (kind === 'set') renderSetSheet(); else if (kind !== 'fix') renderSheet();
   if (kind === 'c') loadLogs(true);
 }
 function closeSheet(fromNav) {
@@ -1595,7 +1617,7 @@ function renderSheet() {
   if (S.sheet.kind === 's') return renderSiteSheet(body);
   if (S.sheet.kind === 'app' || S.sheet.kind === 'job') return renderJobSheet(body);
   if (S.sheet.kind === 'ls') return renderLsSheet(body);
-  if (S.sheet.kind === 'sec' || S.sheet.kind === 'set' || S.sheet.kind === 'fix' || S.sheet.kind === 'add') return;
+  if (S.sheet.kind === 'sec' || S.sheet.kind === 'set' || S.sheet.kind === 'fix' || S.sheet.kind === 'add' || S.sheet.kind === 'cfg' || S.sheet.kind === 'block') return;
   const s = S.state?.servers.find((x) => x.name === S.sheet.server);
   const c = s?.containers.find((x) => x.id === S.sheet.id);
   if (!c) { body.innerHTML = '<div class="empty">«This container no longer exists.»</div>'; return; }
@@ -1620,6 +1642,8 @@ function renderSheet() {
   const html = `
     <div class="sheet-h"><div style="min-width:0"><div class="t"><span class="st ${cDot(c)}"></span>${esc(c.name)}</div><div class="s">${esc(c.image)} · ${sn(s.name)}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
     <div class="facts">${facts.map(([l, v]) => `<div class="fact"><span>${l}</span><b title="${esc(v)}">${esc(v)}</b></div>`).join('')}</div>
+    ${c.why?.length ? `<div class="fixlbl">«What the log says»</div><pre class="fixcmd why">${esc(c.why.join('\n'))}</pre>` : ''}
+    ${majorHtml(s, c)}
     <div class="acts">
       ${can ? (running ? '<button class="btn pri" data-act="restart">«Restart|a»</button><button class="btn danger" data-act="stop">«Stop|a»</button>' : '<button class="btn pri" data-act="start">«Start|a»</button>') : ''}
       <button class="btn" data-mute="${esc(key)}" data-on="${isMuted ? 0 : 1}">${isMuted ? '«Show alerts again»' : '«Ignore alerts»'}</button>
@@ -1721,6 +1745,99 @@ function renderJobSheet(body) {
   }
 }
 
+// ---------- big version jump
+function majorHtml(s, c) {
+  const j = c.major || c.jumped; if (!j) return '';
+  const key = `major:${s.name}/${c.name}:${/\d+/.exec(j.to)?.[0]}`;
+  return `<div class="secbox" style="margin:0 0 14px"><div class="sec-t"><span class="st warn"></span><b>${esc(j.from)} → ${esc(j.to)}</b></div>
+    <p class="muted">${c.major ? '«This is a big step: settings or data may change. Read the release notes first. Does Watchtower update your containers? Then put the current main version in the compose file (for example :2 instead of :latest) to decide for yourself when it happens.»' : '«This container recently went to a new main version. Check whether everything still works.»'}</p>
+    <div class="acts" style="margin:0">${j.src ? `<a class="btn sm" href="${esc(j.src)}/releases" target="_blank" rel="noopener">«Release notes ↗»</a>` : ''}${c.major ? `<button class="btn sm" data-mute="${esc(key)}" data-on="1">«Ignore»</button>` : ''}</div></div>`;
+}
+// ---------- setting up backups and disks
+function renderCfgSheet() {
+  const body = $('#sheet-body'), s = S.state.servers.find((x) => x.name === S.sheet.server); if (!body || !s) return;
+  const bRow = (b = {}) => `<div class="cfgrow aform" data-b><label>«Name»<input name="name" value="${esc(b.name || '')}" maxlength="60"></label><label>«Folder or files»<input name="path" value="${esc(b.path || '')}" placeholder="/srv/app/backups/*" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label>«Warn when older than (hours)»<input name="hours" type="number" min="1" max="8760" inputmode="numeric" value="${esc(b.max_age_hours || 30)}"></label><button type="button" class="btn sm danger" data-cfgdel>«Remove»</button></div>`;
+  const dRow = (d = '') => `<div class="cfgrow aform" data-d><label>«Mount point»<input name="disk" value="${esc(d)}" placeholder="/mnt/media" autocapitalize="none" autocorrect="off" spellcheck="false"></label><button type="button" class="btn sm danger" data-cfgdel>«Remove»</button></div>`;
+  body.innerHTML = `
+    <div class="sheet-h"><div><div class="t">«Backups and disks»</div><div class="s">${sn(s.name)}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <form id="cfgf">
+      <div class="secbox"><div class="sec-t"><b>«Backups»</b></div><p class="muted">«Pulsr looks at the newest file. Use * for part of a name: /srv/app/backups/*.zip»</p><div id="cfgb">${(s.config?.backups || []).map(bRow).join('')}</div><button type="button" class="btn sm" id="addb">＋ «Add backup»</button></div>
+      <div class="secbox"><div class="sec-t"><b>«Disks»</b></div><p class="muted">«Pulsr finds connected disks by itself. Add a disk here to get a warning when it is missing.»</p><div id="cfgd">${(s.config?.disks || []).map(dRow).join('')}</div><button type="button" class="btn sm" id="addd">＋ «Add disk»</button></div>
+      <div class="acts" style="margin-top:14px"><button class="btn pri">«Save»</button></div><p class="err" id="cfgerr"></p>
+    </form>`;
+  const add = (sel, html) => { $(sel).insertAdjacentHTML('beforeend', html); $(sel).lastElementChild.querySelector('input').focus(); };
+  $('#addb').onclick = () => add('#cfgb', bRow()); $('#addd').onclick = () => add('#cfgd', dRow());
+  $('#cfgf').onclick = (e) => { const x = e.target.closest('[data-cfgdel]'); if (x) x.closest('.cfgrow').remove(); };
+  $('#cfgf').onsubmit = async (e) => {
+    e.preventDefault(); $('#cfgerr').textContent = '';
+    const v = (r, n) => r.querySelector(`[name=${n}]`).value.trim();
+    const backups = [...document.querySelectorAll('[data-b]')].filter((r) => v(r, 'name') || v(r, 'path')).map((r) => ({ name: v(r, 'name'), path: v(r, 'path'), max_age_hours: v(r, 'hours') }));
+    const disks = [...document.querySelectorAll('[data-d]')].map((r) => v(r, 'disk')).filter(Boolean);
+    try { await api('/api/config', { method: 'POST', body: JSON.stringify({ server: s.name, backups, disks }) }); toast('«Saved»'); closeSheet(); setTimeout(refresh, 1500); }
+    catch (x) { $('#cfgerr').textContent = x.message; }
+  };
+}
+// ---------- blocking IP addresses
+const isBlocked = (s, ip) => (s.blocked || []).some((b) => b.ip === ip || (b.ip.includes('/') && inRange(ip, b.ip)));
+function inRange(ip, range) {
+  const [net, bits] = range.split('/'), n = (x) => x.split('.').reduce((a, b) => a * 256 + +b, 0);
+  if (ip.includes(':') || net.includes(':')) return false;
+  const size = 2 ** (32 - bits); return Math.floor(n(ip) / size) === Math.floor(n(net) / size);
+}
+function renderBlockSheet(msg) {
+  const body = $('#sheet-body'), s = S.state.servers.find((x) => x.name === S.sheet.server); if (!body || !s) return;
+  const seen = (s.system?.ssh?.ips || []).filter((x) => !isBlocked(s, x.ip)), many = S.state.servers.length > 1;
+  const row = (ip, sub, btn) => `<div class="sesrow"><div class="tx"><div class="nm">${esc(ip)}</div><div class="sub">${sub}</div></div>${btn}</div>`;
+  body.innerHTML = `
+    <div class="sheet-h"><div><div class="t">«Block IP addresses»</div><div class="s">${sn(s.name)}</div></div><button class="x" data-close aria-label="«Close»">×</button></div>
+    <p class="muted">«A blocked address can no longer reach anything on the server: no SSH, no websites and no apps.»</p>
+    ${many ? '<label class="tsrow"><span><b>«Block on all my servers»</b></span><span class="sw"><input type="checkbox" id="ball" checked><span></span></span></label>' : ''}
+    <form class="row2" id="bform" style="margin-top:12px"><input name="ip" placeholder="«IP address or range»" autocapitalize="none" autocorrect="off" spellcheck="false" required><button class="btn pri">«Block»</button></form>
+    <p class="err" id="berr">${esc(msg || '')}</p>
+    ${seen.length ? `<div class="secbox"><div class="sec-t"><b>«Failed SSH logins in 24 hours»</b><span class="muted">${seen.length}</span></div>${seen.map((x) => row(x.ip, `${x.count}× «tried»`, `<button class="btn sm danger" data-bip="${esc(x.ip)}">«Block»</button>`)).join('')}
+      ${seen.length > 1 ? `<button class="btn danger" data-bip="*" style="margin-top:10px">«Block all ${seen.length}»</button>` : ''}</div>` : ''}
+    <div class="secbox"><div class="sec-t"><b>«Blocked»</b><span class="muted">${s.blocked.length || ''}</span></div>${s.blocked.length ? [...s.blocked].reverse().map((x) => row(x.ip, `«blocked» ${ago(x.ts)}`, `<button class="btn sm" data-unb="${esc(x.ip)}">«Unblock»</button>`)).join('') : '<p class="muted">«Nothing is blocked yet.»</p>'}</div>
+    <p class="muted" style="font-size:12.5px">«Attackers often switch addresses. Logging in with keys only and fail2ban protect you automatically; you can find both under Security.»</p>`;
+  const all = () => many && $('#ball').checked;
+  const go = async (ips, on, btn) => {
+    if (btn) { btn.disabled = true; btn.textContent = '«Busy…»'; }
+    let err = '';
+    for (const ip of ips) { try { await api('/api/block', { method: 'POST', body: JSON.stringify({ server: all() ? '*' : s.name, ip, on }) }); } catch (e) { err = e.message; } }
+    if (!err) toast(on ? '«Blocked»' : '«Unblocked»');
+    for (let i = 0; i < 8; i++) { // the server reports its new list within a few seconds
+      await new Promise((r) => setTimeout(r, 700)); await refresh();
+      const now = S.state.servers.find((x) => x.name === s.name)?.blocked;
+      if (err || !now || (JSON.stringify(now) !== JSON.stringify(s.blocked))) break;
+    }
+    if (S.sheet?.kind === 'block' && S.sheet.server === s.name) renderBlockSheet(err);
+  };
+  $('#bform').onsubmit = (e) => { e.preventDefault(); go([e.target.ip.value.trim()], true, e.submitter); };
+  body.onclick = (e) => {
+    const b = e.target.closest('[data-bip]'), u = e.target.closest('[data-unb]');
+    if (b) go(b.dataset.bip === '*' ? seen.map((x) => x.ip) : [b.dataset.bip], true, b);
+    if (u) go([u.dataset.unb], false, u);
+  };
+}
+// ---------- notifications outside the app
+const CHANNELS = {
+  telegram: ['Telegram', '«Make a bot with @BotFather, send it a message, and find your chat ID with @userinfobot.»', [['token', '«Bot token»', 1], ['chat', '«Chat ID»']]],
+  ntfy: ['ntfy', '«Choose a topic that nobody can guess and follow it in the ntfy app.»', [['url', '«Address with topic»', 0, 'https://ntfy.sh/…'], ['token', '«Access token (optional)»', 1]]],
+  email: ['«Email»', '«Use the details of your mail provider. Many providers ask for an app password.»', [['host', '«Mail server»', 0, 'smtp.example.com'], ['port', '«Port»', 0, '587'], ['user', '«Username»'], ['password', '«Password»', 1], ['from', '«Sender»'], ['to', '«Recipient»']]],
+};
+function channelsHtml(ch) {
+  return `<div class="secbox"><div class="sec-t"><b>«Other notifications»</b></div><p class="muted">«The same notifications, also outside the app. Quiet hours apply here too.»</p>
+    ${Object.entries(CHANNELS).map(([k, [name, help, fields]]) => `<details class="chan"><summary><span class="st ${ch[k].on ? '' : 'off'}"></span>${name}<span class="muted">${ch[k].on ? '«on»' : '«off»'}</span></summary>
+      <form class="aform" data-chan="${k}"><p class="muted" style="margin:4px 0">${help}</p>${fields.map(([f, l, sec, ph]) => `<label>${l}<input name="${f}" type="${sec ? 'password' : 'text'}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${sec ? '' : esc(ch[k][f] || '')}" placeholder="${sec && ch[k][f] ? '«filled in, empty = keep»' : ph || ''}"></label>`).join('')}
+      <div class="acts" style="margin:4px 0 0"><button class="btn pri" data-on="1">«Save and test»</button>${ch[k].on ? '<button class="btn" data-on="0">«Turn off»</button>' : ''}</div><p class="err"></p></form></details>`).join('')}</div>`;
+}
+async function saveChannel(e) {
+  e.preventDefault(); const f = e.target, err = f.querySelector('.err'), on = e.submitter?.dataset.on !== '0'; err.textContent = '';
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    await api('/api/channels', { method: 'POST', body: JSON.stringify({ kind: f.dataset.chan, on, ...Object.fromEntries(new FormData(f)) }) });
+    toast(on ? '«Works: a test message has been sent»' : '«Turned off»'); renderSetSheet();
+  } catch (x) { err.textContent = x.message; if (btn) btn.disabled = false; }
+}
 async function renderSecSheet() {
   const body = $('#sheet-body'); if (!body) return;
   body.innerHTML = '<div class="empty">«Loading…»</div>';
@@ -1746,6 +1863,12 @@ async function renderSecSheet() {
       <div class="sec-t"><b>«Username and password»</b><span class="muted">${esc(d.user || '')}</span></div>
       <form class="aform" id="acc">${accFields(d.user, true)}<div class="acts" style="margin:6px 0 0"><button class="btn pri">«Save»</button></div><p class="err" id="accerr"></p></form>
     </div>
+    <div class="secbox">
+      <div class="sec-t"><b>«View-only accounts»</b><span class="muted">${d.viewers.length || ''}</span></div>
+      <p class="muted">«For someone who may look but not change anything: no buttons, no logs, no console and no settings.»</p>
+      ${d.viewers.map((u) => `<div class="sesrow"><div class="tx"><div class="nm">${esc(u)}</div></div><button class="btn sm" data-vdel="${esc(u)}">«Remove»</button></div>`).join('')}
+      <form class="aform" id="vadd"><label>«Username»<input name="user" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label>«Password (at least 10 characters)»<input name="password" type="password" autocomplete="new-password" minlength="10" required></label><div class="acts" style="margin:6px 0 0"><button class="btn">«Add account»</button></div><p class="err"></p></form>
+    </div>
     ${autheliaHtml()}
     <div class="secbox">
       <div class="sec-t"><b>«Logged-in devices»</b><span class="muted">${d.sessions.length}</span></div>
@@ -1753,6 +1876,10 @@ async function renderSecSheet() {
       ${others ? `<button class="btn" data-revoke="others" style="margin-top:10px">«Log out all other devices»</button>` : ''}
     </div>
     <p class="muted" style="font-size:12.5px">«Lost the phone with your authenticator? Turn it off on the server with»<br><code>sudo pulsr reset-2fa</code></p>`;
+  $('#vadd').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target;
+    try { await api('/api/viewers', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(f))) }); toast('«Saved»'); renderSecSheet(); } catch (x) { f.querySelector('.err').textContent = x.message; }
+  };
   $('#acc').onsubmit = (e) => saveAccount(e, () => { toast('«Saved»'); renderSecSheet(); });
 }
 function accFields(user, current) {
@@ -1768,7 +1895,7 @@ async function saveAccount(e, done, current) {
   try { await api('/api/account', { method: 'POST', body: JSON.stringify({ user: v('user').trim(), current: current ?? v('current'), password: v('password') }) }); done(); }
   catch (x) { err.textContent = x.message; }
 }
-// ---------- server toevoegen
+// ---------- add server
 async function renderAddSheet() {
   const body = $('#sheet-body'); if (!body) return;
   let d;
@@ -1786,12 +1913,16 @@ async function renderAddSheet() {
 async function saveSite(data, msg) {
   try { await api('/api/sites', { method: 'POST', body: JSON.stringify(data) }); toast(msg); setTimeout(refresh, 2500); return true; } catch (e) { toast(e.message); }
 }
-// ---------- nieuwe versie van Pulsr
+// ---------- new version of Pulsr
+function newsHtml(l) {
+  if (!l?.length) return '';
+  return `<details class="news"><summary>«What is new»</summary>${l.map((x) => x.startsWith('#') ? `<b>${esc(x.replace(/^#+\s*/, ''))}</b>` : `<div>${esc(x.replace(/^[-*]\s*/, '• ').replace(/\*\*|`/g, ''))}</div>`).join('')}</details>`;
+}
 function updateBanner() {
   const s = S.state.servers.find((x) => x.local), a = s?.apps?.find(isSelf); if (!a) return '';
   const job = lastJob(s, 'deploy', 'pulsr'), busy = job?.status === 'running';
   if (!busy && !(a.git?.behind > 0)) return '';
-  return `<div class="card pushban"><div class="pb-i">⬆️</div><div class="tx"><b>${busy ? '«Pulsr is being updated…»' : '«A new version of Pulsr is ready»'}</b><span>${S.state.servers.length > 1 ? '«This updates the dashboard; your other servers follow by themselves.»' : esc(a.git?.r_subj || '')}</span>
+  return `<div class="card pushban"><div class="pb-i">⬆️</div><div class="tx"><b>${busy ? '«Pulsr is being updated…»' : '«A new version of Pulsr is ready»'}</b><span>${S.state.servers.length > 1 ? '«This updates the dashboard; your other servers follow by themselves.»' : esc(a.git?.r_subj || '')}</span>${newsHtml(s.system?.changelog?.[LANG])}
     ${busy || s.actions === false ? '' : '<div class="pb-b"><button class="btn pri" data-selfup>«Update»</button></div>'}</div></div>`;
 }
 function autheliaHtml() {
@@ -1915,7 +2046,7 @@ async function setMute(key, on) {
   } catch (e) { toast(e.message); }
 }
 
-// ---------- pushmeldingen
+// ---------- push notifications
 function pushBanner() {
   if (!['off', 'install'].includes(S.push) || store.get('pushHide', false)) return '';
   return `<div class="card pushban"><div class="pb-i">🔔</div><div class="tx"><b>«Get a notification when something goes wrong»</b><span>${S.push === 'install'
@@ -2024,7 +2155,7 @@ function openConsole(server) {
   fitViewport();
   $('#tpw').onsubmit = (e) => { e.preventDefault(); C.pw = $('#tpwi').value; connectConsole(); };
   $('#trec').onclick = () => connectConsole();
-  // pointerdown houdt het toetsenbord open; de actie zelf op click (nodig voor het klembord op iPhone)
+  // pointerdown keeps the keyboard open; the action itself on click (needed for the clipboard on iPhone)
   $('#tkeys').addEventListener('pointerdown', (e) => { if (e.target.closest('[data-k]')) e.preventDefault(); });
   $('#tkeys').addEventListener('click', (e) => {
     const b = e.target.closest('[data-k]'); if (!b) return;
@@ -2035,7 +2166,7 @@ function openConsole(server) {
     else sendInput(seq, true);
     C.term?.focus();
   });
-  // eerst proberen zonder wachtwoord: misschien heeft dit apparaat het onlangs al ingevuld
+  // first try without a password: this device may have entered it recently
   $('#tpw').hidden = true; C.pw = ''; connectConsole();
 }
 function closeConsole(fromNav) {
@@ -2143,11 +2274,18 @@ async function connectConsole() {
 }
 window.addEventListener('popstate', () => { if ($('#term') && !history.state?.term) closeConsole(true); });
 
-// ---------- klikken (één luisteraar voor alles)
+// ---------- clicks (one listener for everything)
 document.addEventListener('click', (e) => {
-  if (e.target.closest('a[href]')) return;  // linkjes gewoon laten openen
+  if (e.target.closest('a[href]')) return;  // let links simply open
   if (e.target.closest('[data-saveq]')) return saveQuiet();
   const lg = e.target.closest('[data-lang]'); if (lg) return api('/api/settings', { method: 'POST', body: JSON.stringify({ lang: lg.dataset.lang }) }).then(() => location.reload()).catch((err) => toast(err.message));
+  const bl = e.target.closest('[data-block]'); if (bl) return openSheet('block', bl.dataset.block);
+  const cg = e.target.closest('[data-cfg]'); if (cg) return openSheet('cfg', cg.dataset.cfg);
+  const rs = e.target.closest('[data-rmserver]'); if (rs) {
+    if (confirm(`«Remove ${rs.dataset.rmserver} from Pulsr? Its charts are deleted too.»`)) api('/api/server/remove', { method: 'POST', body: JSON.stringify({ server: rs.dataset.rmserver }) }).then(() => { toast('«Removed»'); location.hash = ''; refresh(); }).catch((err) => toast(err.message));
+    return;
+  }
+  const vd = e.target.closest('[data-vdel]'); if (vd) { if (confirm(`«Remove the account ${vd.dataset.vdel}?»`)) api('/api/viewers', { method: 'POST', body: JSON.stringify({ user: vd.dataset.vdel, remove: true }) }).then(() => renderSecSheet()).catch((err) => toast(err.message)); return; }
   if (e.target.closest('[data-selfup]')) return startJob(S.state.servers.find((x) => x.local).name, 'deploy', 'pulsr');
   if (e.target.closest('[data-siteadd]')) { const u = (prompt('«Address of the site, for example https://example.com»') || '').trim(); if (u) saveSite({ url: u }, '«Added, the first check follows right away»'); return; }
   const sd = e.target.closest('[data-sitedel]'); if (sd) { if (confirm('«Remove this site from the list?»')) saveSite({ url: sd.dataset.sitedel, remove: true }, '«Removed»').then((ok) => ok && closeSheet()); return; }
@@ -2232,7 +2370,7 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.mute) { if (S.sheet?.kind === 'fix') closeSheet(); setMute(t.dataset.mute, t.dataset.on === '1'); }
 });
 
-// ---------- verversen
+// ---------- refresh
 let timer = null, histTimer = null;
 function saveState(st) {
   try {
@@ -2247,7 +2385,7 @@ async function refresh() {
     saveState(S.state);
     const first = !Object.keys(S.hist).length;
     render();
-    if (S.sheet && !['sec', 'set', 'add'].includes(S.sheet.kind)) renderSheet();
+    if (S.sheet && !['sec', 'set', 'add', 'cfg', 'block'].includes(S.sheet.kind)) renderSheet();
     if (first) S.state.servers.forEach((s) => loadHistory(s.name));
   } catch (e) { S.failed = true; updateLive(); }
 }
@@ -2261,7 +2399,7 @@ function live() {
       S.state = JSON.parse(e.data);
       S.lastOk = Date.now(); S.failed = false; S.stale = false; S.live = true;
       render();
-      if (S.sheet && !['sec', 'set', 'add'].includes(S.sheet.kind)) renderSheet();
+      if (S.sheet && !['sec', 'set', 'add', 'cfg', 'block'].includes(S.sheet.kind)) renderSheet();
       clearTimeout(es._save); es._save = setTimeout(() => saveState(S.state), 3000);
     } catch (err) {}
   };
@@ -2270,7 +2408,7 @@ function live() {
 function start() {
   clearInterval(timer); clearInterval(histTimer);
   hideKeyboard(); root.innerHTML = ''; S.shell = null;
-  // eerst de laatst bekende stand tonen, zodat de app meteen iets laat zien
+  // show the last known state first, so the app shows something right away
   const cached = store.get('state', null);
   if (cached && !S.state) { S.state = cached; S.stale = true; render(); }
   refresh();
@@ -2286,12 +2424,12 @@ function start() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S.state) return;
   refresh();
-  if (!es || es.readyState === 2) live();  // na slapen van de telefoon opnieuw verbinden
+  if (!es || es.readyState === 2) live();  // reconnect after the phone slept
 });
 let rz = null;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const t = currentTab(); if (t.startsWith('srv:')) drawChart(t.slice(4)); }, 100); });
 
-// omlaag trekken om te verversen (vooral handig als app op het beginscherm)
+// pull down to refresh (mostly useful as an app on the home screen)
 (() => {
   let y0 = null, dy = 0;
   addEventListener('touchstart', (e) => { y0 = scroller().scrollTop <= 0 && !S.sheet && !$('#term') && !$('.menu') ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
@@ -2336,7 +2474,7 @@ function showLogin() {
   };
 }
 
-// eerste keer inloggen met het standaardwachtwoord: eerst een eigen wachtwoord kiezen
+// first login with the default password: choose your own password first
 function showChange(current) {
   if ($('#chg')) return;
   try { es?.close(); } catch (e) {} es = null; S.live = false;

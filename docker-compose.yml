@@ -20,6 +20,7 @@ services:
       - PULSR_HEARTBEAT_URL=${PULSR_HEARTBEAT_URL:-}
       - PULSR_INTERVAL=${PULSR_INTERVAL:-3}
       - PULSR_INSTALL_URL=${PULSR_INSTALL_URL:-}
+      - PULSR_DOMAIN=${PULSR_DOMAIN:-}                 # for links in notifications
       - PULSR_COMMIT=${PULSR_COMMIT:-}
       - PULSR_DIR=${PULSR_DIR:-/opt/pulsr}
     volumes:

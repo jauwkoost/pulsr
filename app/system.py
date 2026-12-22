@@ -1,7 +1,7 @@
 """
-Systeemdingen per server: apps bijwerken, Ubuntu-updates, herstart nodig, SSH-pogingen, Docker-ruimte,
-watchtower. Plus tweestapsverificatie (TOTP), Caddy-sites en de schijfvoorspelling.
-Alles wat op de server zelf moet gebeuren loopt via console.run_host (hulpcontainer met nsenter).
+System matters per server: updating apps, system updates, restart required, SSH attempts, Docker space,
+watchtower. Plus two-factor authentication (TOTP), Caddy sites and the disk forecast.
+Everything that has to happen on the server itself goes through console.run_host (helper container with nsenter).
 """
 import base64
 import hashlib
@@ -24,7 +24,7 @@ from lang import tr
 ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][A-Za-z0-9]|\x1b[=>]')
 SEP = '\x1f'
 
-# ---------------------------------------------------------------- scan van de server (draait op de server zelf)
+# ---------------------------------------------------------------- scan of the server (runs on the server itself)
 
 SCAN = r'''
 export LC_ALL=C
@@ -40,6 +40,12 @@ for d in "$@"; do
   loc=$($G log -1 --format="%h${S}%ct${S}%s" 2>/dev/null)
   rem=$($G log -1 --format="%h${S}%ct${S}%s" '@{u}' 2>/dev/null)
   printf 'app%s%s%sgit%s%s%s%s%s%s%s%s%s%s%s%s%s%s\n' "$S" "$d" "$S" "$S" "$scr" "$S" "$br" "$S" "$behind" "$S" "$fe" "$S" "$dirty" "$S" "$loc" "$S" "$rem"
+  if [ "${behind:-0}" != 0 ] && [ -f "$d/bin/pulsr" ]; then
+    for l in en nl; do
+      f=CHANGELOG.md; [ $l = nl ] && f=CHANGELOG.nl.md
+      printf 'chg%s%s%s%s\n' "$S" $l "$S" "$($G show "@{u}:$f" 2>/dev/null | head -c 8000 | base64 | tr -d '\n')"
+    done
+  fi
 done
 if command -v apt-get >/dev/null; then
   up=$(timeout 90 apt-get -s -o Debug::NoLocking=1 --with-new-pkgs upgrade 2>/dev/null | grep '^Inst ')
@@ -62,7 +68,7 @@ L=$( (timeout 60 journalctl --since=-24h -o short-unix _COMM=sshd 2>/dev/null; t
 if [ -z "$L" ] && [ -f /var/log/auth.log ]; then L=$(tail -200000 /var/log/auth.log | grep -E 'sshd.*(Failed password|Invalid user|Accepted )' | tail -20000); fi
 if [ -n "$L" ]; then
   printf 'sshfail%s%s\n' "$S" "$(printf '%s\n' "$L" | grep -cE 'Failed password|Invalid user')"
-  printf '%s\n' "$L" | grep -E 'Failed password|Invalid user' | grep -oE 'from [0-9a-fA-F.:]+' | sort | uniq -c | sort -rn | head -5 | awk -v s="$S" '{print "sship" s $3 s $1}'
+  printf '%s\n' "$L" | grep -E 'Failed password|Invalid user' | grep -oE 'from [0-9a-fA-F.:]+' | sort | uniq -c | sort -rn | head -25 | awk -v s="$S" '{print "sship" s $3 s $1}'
   printf '%s\n' "$L" | grep 'Accepted ' | tail -8 | sed "s/^/sshok$S/"
 else
   printf 'sshfail%s\n' "$S"
@@ -70,7 +76,7 @@ fi
 if command -v systemctl >/dev/null 2>&1; then
   systemctl list-units --type=service --state=running,failed --plain --no-legend --no-pager 2>/dev/null | head -200 | awk -v s="$S" '{d=$5; for(i=6;i<=NF;i++) d=d " " $i; print "svc" s $1 s $4 s d}'
 fi
-# beveiliging: luisterende poorten, firewall, ssh-instellingen, fail2ban, automatische updates
+# security: listening ports, firewall, ssh settings, fail2ban, automatic updates
 ss -H -tlnp 2>/dev/null | awk -v s="$S" '{print "port" s $4 s $6}'
 if command -v ufw >/dev/null 2>&1; then printf 'fw%sufw%s%s\n' "$S" "$S" "$(timeout 10 ufw status 2>/dev/null | head -1 | awk '{print $2}')"; fi
 printf 'fwpol%s%s\n' "$S" "$(timeout 10 iptables -S INPUT 2>/dev/null | head -1 | awk '{print $3}')"
@@ -85,9 +91,22 @@ fi
 '''
 
 
-# onderdelen van Linux zelf: alleen tonen als ze mislukt zijn
+# parts of Linux itself: only shown when they failed
 OWN_SERVICES = re.compile(r'^(systemd-|user@|user-runtime|getty@|serial-getty|dbus|polkit|accounts-daemon|multipathd|networkd-|ModemManager|udisks2|'
                           r'packagekit|snapd|rsyslog|unattended-upgrades|irqbalance|upower|wpa_supplicant|thermald|run-|pulsr|containerd$|qemu-guest)')
+
+
+def news(b64):
+    """From the changelog of the new version: everything newer than what runs here."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'VERSION')) as f:
+        ours = f.read().strip()
+    out = []
+    for line in base64.b64decode(b64).decode('utf-8', 'ignore').splitlines():
+        if re.match(r'## v?' + re.escape(ours) + r'\b', line):
+            break
+        if line.startswith('## ') or out and line.strip():
+            out.append(line[:300])
+    return out[:40]
 
 
 def parse_scan(text):
@@ -116,6 +135,8 @@ def parse_scan(text):
         elif k == 'reboot':
             out['reboot'] = {'since': int(f[1]) if len(f) > 1 and f[1].isdigit() else None,
                              'pkgs': (f[2].split() if len(f) > 2 else [])[:12]}
+        elif k == 'chg' and len(f) >= 3:
+            out.setdefault('changelog', {})[f[1]] = news(f[2])
         elif k == 'svc' and len(f) >= 4:
             n = f[1].removesuffix('.service')
             if f[2] == 'failed' or not OWN_SERVICES.match(n):
@@ -160,7 +181,7 @@ def parse_scan(text):
 
 
 def port_scope(addr):
-    """Waar een luisterend adres bereikbaar is: local, tailscale, lan of all."""
+    """Where a listening address is reachable: local, tailscale, lan or all."""
     a = addr.strip('[]').split('%')[0]
     if a.startswith('127.') or a == '::1' or a.startswith('::ffff:127.'):
         return 'local'
@@ -174,7 +195,7 @@ def port_scope(addr):
 
 
 def parse_ports(rows):
-    """ss-regels -> één regel per poort, de ruimste bereikbaarheid wint."""
+    """ss lines -> one line per port, the widest reach wins."""
     rank = {'local': 0, 'tailscale': 1, 'lan': 2, 'all': 3}
     ports = {}
     for addr, proc in rows:
@@ -194,7 +215,7 @@ def parse_ports(rows):
 
 def parse_tailscale(raw):
     if not raw.strip():
-        return {'state': 'Stopped', 'peers': []}  # wel geïnstalleerd, maar de dienst draait niet
+        return {'state': 'Stopped', 'peers': []}  # installed, but the service is not running
     try:
         j = json.loads(raw)
     except ValueError:
@@ -222,7 +243,7 @@ def _line_ts(line):
     return None
 
 
-# ---------------------------------------------------------------- jobs (bijwerken, updates, herstart, opruimen)
+# ---------------------------------------------------------------- jobs (update, system updates, restart, clean up)
 
 class Jobs:
     KEEP = 8
@@ -252,7 +273,7 @@ class Jobs:
 
     @staticmethod
     def estimate(job):
-        """Voortgang (0..1) en resterende seconden. apt: uit het logboek; anders: uit de vorige duur."""
+        """Progress (0..1) and remaining seconds. apt: from the log; otherwise: from the previous duration."""
         if job['status'] != 'running':
             return (1.0 if job['status'] == 'ok' else None), 0
         el = time.time() - job['started']
@@ -309,7 +330,7 @@ class Jobs:
         for j in self.list:
             d = {k: v for k, v in j.items() if k != 'log'}
             d['progress'], d['eta'] = self.estimate(j)
-            # het logboek alleen meesturen zolang het interessant is
+            # only send the log along while it is interesting
             if j['status'] == 'running' or now - (j['ended'] or now) < 3600:
                 d['log'] = j['log'][-20000:]
             out.append(d)
@@ -338,7 +359,7 @@ VERSION_RE = re.compile(r'› version (before|after) update: ([0-9a-f]{7,40}) \(
 
 
 def deploy_versions(log):
-    """Uit het logboek van het bijwerken: (oude versie, onderwerp), (nieuwe versie, onderwerp)."""
+    """From the update log: (old version, subject), (new version, subject)."""
     old = new = None
     for m in VERSION_RE.finditer(log or ''):
         if m.group(1) == 'before':
@@ -369,7 +390,7 @@ docker compose -p {q(app['project'])} {files} up -d --build
 '''
 
 
-# ---- schijfgezondheid (SMART), in de hulpcontainer met smartctl; slapende schijven worden niet gewekt
+# ---- disk health (SMART), in the helper container with smartctl; sleeping disks are not woken up
 SMART_SCRIPT = r'''
 command -v smartctl >/dev/null || { echo "@@NONE"; exit 0; }
 echo "@@LSBLK"
@@ -385,7 +406,7 @@ echo "@@END"
 
 
 def parse_smart(text, previous=None):
-    """Lijst met schijven en hun gezondheid. None als smartctl ontbreekt."""
+    """List of disks and their health. None if smartctl is missing."""
     if '@@NONE' in text:
         return None
     prev = {d['dev']: d for d in previous or []}
@@ -422,7 +443,7 @@ def parse_smart(text, previous=None):
         if not j.get('smart_support', {}).get('available', True) and 'smart_status' not in j:
             continue
         if 'smart_status' not in j and not j.get('ata_smart_attributes') and not j.get('nvme_smart_health_information_log'):
-            continue  # virtuele schijf (VPS) of geen SMART
+            continue  # virtual disk (VPS) or no SMART
         attrs = {a['id']: (a.get('raw') or {}).get('value') for a in (j.get('ata_smart_attributes') or {}).get('table') or []}
         nv = j.get('nvme_smart_health_information_log') or {}
         d = {
@@ -442,7 +463,7 @@ def parse_smart(text, previous=None):
 
 
 def smart_level(d):
-    """('bad'|'warn'|'', [redenen]) voor één schijf."""
+    """('bad'|'warn'|'', [reasons]) for one disk."""
     bad, warn = [], []
     if d.get('passed') is False:
         bad.append(tr('the disk itself reports that it is about to fail'))
@@ -477,7 +498,7 @@ if [ -f /var/run/reboot-required ]; then echo "› A restart is required."; fi
 REBOOT_SCRIPT = 'echo "› The server restarts in a few seconds."; sleep 3; systemctl reboot'
 
 
-# ---------------------------------------------------------------- Docker-ruimte en watchtower
+# ---------------------------------------------------------------- Docker space and watchtower
 
 def docker_space(sock):
     df = con.docker(sock, 'GET', '/system/df', timeout=120) or {}
@@ -543,10 +564,10 @@ def _demux(raw):
     return raw.decode('utf-8', 'replace')
 
 
-# ---------------------------------------------------------------- schijfvoorspelling
+# ---------------------------------------------------------------- disk forecast
 
 def forecast(points):
-    """points: [(ts, used, size)] -> dagen tot vol, of None als het niet groeit."""
+    """points: [(ts, used, size)] -> days until full, or None if it does not grow."""
     if len(points) < 4 or points[-1][0] - points[0][0] < 6 * 3600:
         return None
     n = len(points)
@@ -556,14 +577,14 @@ def forecast(points):
     den = sum((p[0] - mx) ** 2 for p in points)
     if den <= 0 or num <= 0:
         return None
-    slope = num / den  # bytes per seconde
-    if slope * 86400 < 50e6:  # minder dan 50 MB per dag: niet de moeite
+    slope = num / den  # bytes per second
+    if slope * 86400 < 50e6:  # less than 50 MB a day: not worth it
         return None
     free = points[-1][2] - points[-1][1]
     return max(0, round(free / slope / 86400, 1))
 
 
-# ---------------------------------------------------------------- tweestapsverificatie (TOTP, zoals Google Authenticator)
+# ---------------------------------------------------------------- two-factor authentication (TOTP, like Google Authenticator)
 
 def totp_new():
     return base64.b32encode(os.urandom(20)).decode().rstrip('=')
@@ -594,14 +615,14 @@ def device_label(ua):
     return f'{dev} · {br}' if br else dev
 
 
-# ---------------------------------------------------------------- linkjes naar apps (npm, Caddy, thuisnetwerk)
+# ---------------------------------------------------------------- links to apps (npm, Caddy, local network)
 
 LOCAL_HOSTS = {'127.0.0.1', 'localhost', '0.0.0.0', 'host.docker.internal', '::1'}
 NOT_WEB = {21, 22, 23, 25, 53, 110, 143, 465, 587, 993, 995, 1883, 3306, 5432, 6379, 6881, 8883, 9000, 11211, 27017, 51413}
 
 
 def npm_proxies(root, containers):
-    """Proxy-hosts uit Nginx Proxy Manager: [(domeinen, upstream-host, poort, https)]."""
+    """Proxy hosts from Nginx Proxy Manager: [(domains, upstream host, port, https)]."""
     out = []
     for c in containers:
         if not ('nginx-proxy-manager' in (c.get('image') or '') or c.get('name') in ('npm', 'nginx-proxy-manager')):
@@ -641,7 +662,7 @@ def caddy_proxies(root, containers):
 
 
 def caddy_parse(text):
-    """Sites uit een Caddyfile: [(domeinen, upstream-host, poort, https)]. Zonder reverse_proxy: host '' en poort 0."""
+    """Sites from a Caddyfile: [(domains, upstream host, port, https)]. Without reverse_proxy: host '' and port 0."""
     out, depth, cur, found = [], 0, None, False
     for raw in text.splitlines():
         line = re.sub(r'(^|\s)#.*$', '', raw).strip()
@@ -672,7 +693,7 @@ def caddy_parse(text):
 
 
 def attach_links(containers, proxies, lan_ip):
-    """Geef elke container een 'url' (domein) en eventueel 'lan_url' (thuisnetwerk)."""
+    """Give every container a 'url' (domain) and possibly a 'lan_url' (local network)."""
     local = LOCAL_HOSTS | ({lan_ip} if lan_ip else set())
     for domains, host, port, https in proxies:
         h = host.lower()
@@ -693,10 +714,10 @@ def attach_links(containers, proxies, lan_ip):
     return containers
 
 
-# ---------------------------------------------------------------- controles in containers
+# ---------------------------------------------------------------- checks inside containers
 
 def docker_exec(sock, cid, cmd, timeout=30):
-    """Voer een commando uit in een container. Geeft (exitcode, uitvoer)."""
+    """Run a command in a container. Returns (exit code, output)."""
     r = con.docker(sock, 'POST', f'/containers/{cid}/exec', {'Cmd': cmd, 'AttachStdout': True, 'AttachStderr': True})
     eid = r['Id']
     c = con._Unix(sock, timeout)
@@ -726,7 +747,7 @@ def proxy_checks(sock, containers):
 
 
 def restart_policies(sock, containers):
-    """Namen van containers die na een herstart van de server niet vanzelf terugkomen."""
+    """Names of containers that do not come back by themselves after the server restarts."""
     missing = []
     for c in containers:
         if c.get('oneoff'):
@@ -742,10 +763,10 @@ def restart_policies(sock, containers):
     return missing
 
 
-# ---------------------------------------------------------------- voortgang van taken
+# ---------------------------------------------------------------- progress of tasks
 
 def apt_progress(log):
-    """Schat de voortgang van apt-get upgrade uit het logboek (0..1)."""
+    """Estimate the progress of apt-get upgrade from the log (0..1)."""
     if '› apt-get upgrade' not in log:
         return 0.03 if '› apt-get update' in log else 0.0
     part = log.split('› apt-get upgrade', 1)[1]
@@ -764,10 +785,10 @@ def apt_progress(log):
     return min(0.96, p)
 
 
-# ---------------------------------------------------------------- linkjes uit Homepage (gethomepage.dev)
+# ---------------------------------------------------------------- links from Homepage (gethomepage.dev)
 
 def homepage_links(root, containers):
-    """Groepen met linkjes uit services.yaml en bookmarks.yaml van een Homepage-container."""
+    """Groups of links from services.yaml and bookmarks.yaml of a Homepage container."""
     try:
         import yaml
     except ImportError:
@@ -794,7 +815,7 @@ def homepage_links(root, containers):
                         if not isinstance(it, dict):
                             continue
                         for name, v in it.items():
-                            if isinstance(v, list):  # bookmarks: naam -> [ {href, abbr, icon} ]
+                            if isinstance(v, list):  # bookmarks: name -> [ {href, abbr, icon} ]
                                 v = v[0] if v and isinstance(v[0], dict) else {}
                             if not isinstance(v, dict):
                                 continue
@@ -810,7 +831,7 @@ def homepage_links(root, containers):
 
 
 def icon_url(icon):
-    """Homepage-pictogram naar een plaatje: volledige url, of uit de dashboard-icons-verzameling."""
+    """Homepage icon to a picture: a full url, or from the dashboard-icons collection."""
     icon = str(icon or '').strip()
     if not icon or icon.startswith(('mdi-', 'si-', 'sh-')):
         return None
@@ -824,10 +845,10 @@ def icon_url(icon):
     return f'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/{ext}/{name}.{ext}'
 
 
-# ---------------------------------------------------------------- Authelia-gebruikers (bestand)
+# ---------------------------------------------------------------- Authelia users (file)
 
 def authelia_info(root, containers):
-    """Zoek een Authelia-container en zijn gebruikersbestand. Geeft {'container', 'id', 'file', 'users'} of None."""
+    """Find an Authelia container and its users file. Returns {'container', 'id', 'file', 'users'} or None."""
     try:
         import yaml
     except ImportError:
@@ -847,7 +868,7 @@ def authelia_info(root, containers):
         inner = (((cfg.get('authentication_backend') or {}).get('file') or {}).get('path')) or ''
         if not inner:
             continue
-        # pad in de container -> pad op de server
+        # path in the container -> path on the server
         host = None
         for dst, src in sorted(mounts.items(), key=lambda kv: -len(kv[0])):
             if inner == dst or inner.startswith(dst + '/'):
@@ -870,7 +891,7 @@ USERNAME_RE = re.compile(r'^[A-Za-z0-9._-]{2,32}$')
 
 
 def authelia_edit(text, user, new_name, digest):
-    """Pas het gebruikersbestand aan als tekst (opmaak en opmerkingen blijven staan)."""
+    """Change the users file as text (layout and comments stay)."""
     import yaml
     lines = text.split('\n')
     start = next((i for i, l in enumerate(lines) if re.match(rf'^(\s+){re.escape(user)}:\s*(#.*)?$', l)), None)
@@ -899,15 +920,15 @@ def authelia_edit(text, user, new_name, digest):
     return out
 
 
-# ---------------------------------------------------------------- terugzetten van images (Watchtower)
+# ---------------------------------------------------------------- going back to an earlier image (Watchtower)
 
 WT_LABEL = 'com.centurylinklabs.watchtower.enable'
 PIN_LABEL = 'pulsr.pinned'
 
 
 def recreate_container(docker, cid, image, labels_set=None, labels_del=(), out=print):
-    """Maak een container opnieuw met een ander image, verder precies hetzelfde (zoals Watchtower dat doet).
-    Mislukt het starten, dan komt de oude container terug."""
+    """Recreate a container with another image, otherwise exactly the same (as Watchtower does).
+    If starting fails, the old container comes back."""
     info = docker.req('GET', f'/containers/{cid}/json')
     name = info['Name'].lstrip('/')
     cfg = dict(info['Config'])
@@ -920,7 +941,7 @@ def recreate_container(docker, cid, image, labels_set=None, labels_del=(), out=p
     cfg['Labels'] = lab
     if cfg.get('Hostname') == info['Id'][:12]:
         cfg.pop('Hostname', None)
-    # anonieme volumes meenemen, zodat er geen gegevens verdwijnen
+    # take anonymous volumes along, so no data disappears
     named = {m.get('Target') for m in hc.get('Mounts') or []} | {b.split(':')[1] for b in hc.get('Binds') or [] if ':' in b}
     anon = [m for m in info.get('Mounts') or [] if m.get('Type') == 'volume' and m.get('Destination') not in named]
     if anon:
@@ -970,7 +991,7 @@ def recreate_container(docker, cid, image, labels_set=None, labels_del=(), out=p
 
 
 def pull_image(docker, ref, out=print):
-    """Haal een image op, ook op digest (repo@sha256:...)."""
+    """Pull an image, also by digest (repo@sha256:...)."""
     if '@' in ref:
         repo, tag = ref.split('@', 1)
     else:

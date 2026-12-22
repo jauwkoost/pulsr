@@ -2,6 +2,8 @@
 
 **English** · [Nederlands](README.nl.md)
 
+[![Tests](https://github.com/jauwkoost/pulsr/actions/workflows/test.yml/badge.svg)](https://github.com/jauwkoost/pulsr/actions/workflows/test.yml) [![Release](https://img.shields.io/github/v/release/jauwkoost/pulsr)](https://github.com/jauwkoost/pulsr/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 One page that keeps an eye on all your Linux servers. You install it with one command, answer a few questions, and Pulsr finds out by itself what is running.
 
 ![Pulsr overview](docs/overview.png)
@@ -30,7 +32,8 @@ You need a Linux server with root access. Git, curl and Docker are installed if 
 
 - **Load**: processor, memory, network and the heaviest processes
 - **Storage**: every connected disk, a forecast of when it will be full, and disk health (SMART)
-- **Apps**: all Docker containers and compose projects, with logs, restart and update buttons
+- **Apps**: all Docker containers and compose projects, with logs, restart and update buttons. When a container keeps restarting, you see what the log says
+- **Big updates**: a warning when a container is about to go to a new main version, from 2 to 3 for example
 - **Websites**: domains from Caddy, nginx, Apache, Traefik and Nginx Proxy Manager, checked every minute, including the certificate
 - **Services**: running systemd services, with an alert when one fails
 - **Security**: open ports, firewall, SSH settings, fail2ban, failed logins, pending updates
@@ -46,6 +49,8 @@ The first server gets the dashboard. Every other server gets a small agent that 
 3. Log in to the other server with SSH, paste the command and answer the questions.
 
 The server appears in the dashboard within a minute. Repeat this for every server.
+
+Is a server gone for good? Run `sudo pulsr uninstall` there, open the server in Pulsr after a minute and choose **Remove this server**.
 
 ## Connect a domain
 
@@ -85,6 +90,18 @@ You get a notification when, for example, a server goes offline, a site is down,
 
 If the server with the dashboard goes down, it cannot send anything itself. For that, connect a free external check, such as healthchecks.io, under **External monitoring** on the same screen.
 
+### Telegram, ntfy and email
+
+Under **⋯ → Settings and notifications → Other notifications** you can also receive everything through Telegram, ntfy or email. Pulsr sends a test message right away, so you know it works.
+
+## Block IP addresses
+
+Open a server and choose **Security → Block IP addresses**. You see who tried to log in through SSH and failed, and block them with one tap, on this server or on all of them. You can also type an address or a range, such as `203.0.113.0/24`.
+
+Pulsr puts the block in the firewall of the server (iptables), in a list of its own. A blocked address can no longer reach SSH, websites or apps. Your own address, your own network and your servers cannot be blocked by accident. If your websites run behind a service such as Cloudflare, visitors reach the server through its addresses, so this does not stop them there.
+
+Attackers often switch addresses. For automatic protection, use fail2ban and log in with keys only; Pulsr shows how under Security.
+
 ## Two-factor authentication
 
 1. Open **⋯ → Security and devices** and choose **Set up** under Two-factor authentication
@@ -92,6 +109,10 @@ If the server with the dashboard goes down, it cannot send anything itself. For 
 3. Enter the code to confirm
 
 From then on, logging in takes your password and a code. Lost your phone? Run `sudo pulsr reset-2fa` on the server.
+
+## Let someone look along
+
+Under **⋯ → Security and devices → View-only accounts** you create an account that can see everything but change nothing: no buttons, no logs, no console and no settings.
 
 ## Update
 
@@ -103,6 +124,8 @@ sudo pulsr update
 
 You only do this on the server with the dashboard. **All other servers follow by themselves**, to exactly the same version. To make it fully automatic: `sudo pulsr auto-update on`.
 
+You only get released versions that passed the tests. What changed is in the [changelog](CHANGELOG.md).
+
 ## Commands
 
 | Command | |
@@ -113,6 +136,9 @@ You only do this on the server with the dashboard. **All other servers follow by
 | `pulsr add-server` | show the command to add a server |
 | `pulsr domain [name\|off]` | connect a domain |
 | `pulsr password` | choose a new username and password |
+| `pulsr backup [file]` | back up settings and data |
+| `pulsr restore <file>` | put a backup back |
+| `pulsr new-key` | replace the secret key between your servers |
 | `pulsr reset-2fa` | turn off two-factor authentication |
 | `pulsr console on\|off` | root console in the browser, per server |
 | `pulsr language en\|nl` | change the language |
@@ -122,19 +148,19 @@ You only do this on the server with the dashboard. **All other servers follow by
 
 Run them with `sudo`.
 
-## Backups and other settings
+## Watch your backups
 
-Pulsr can warn you when a backup is too old. Add it to `/opt/pulsr/data/config.json` on the server where the backup is stored:
+Pulsr can warn you when a backup is too old, or when a disk is missing. Open the server, go to **Backups and disks** and choose **Set up**.
 
-```json
-{
-  "backups": [
-    { "name": "My app", "path": "/srv/my-app/backups/*", "max_age_hours": 30 }
-  ]
-}
+## Back up Pulsr itself
+
+```sh
+sudo pulsr backup
 ```
 
-[config.sample.json](config.sample.json) shows all options. Changes take effect within a minute.
+This makes one file with all settings, charts and logins in `/opt/pulsr/data/backups`. Before every update Pulsr does this by itself and keeps the last five. Copy a backup to another machine now and then, and keep it safe: it contains keys. To move Pulsr to a new server, install it there and run `sudo pulsr restore <file>`.
+
+## Your own apps
 
 An app is updated with `git pull` and `docker compose up -d --build`. If the folder of an app contains a `pulsr-update.sh`, Pulsr runs that instead.
 
@@ -142,6 +168,12 @@ An app is updated with `git pull` and `docker compose up -d --build`. If the fol
 
 - Pulsr has access to Docker and therefore, in practice, to the whole server. The same goes for anyone who can log in. Use a strong password and two-factor authentication.
 - The dashboard can also manage the servers with an agent. Keep the key in the "Add server" command secret, and use https between servers that are not on the same network.
+- Did the key leak? Replace it with `sudo pulsr new-key`.
 - The root console is off unless you turn it on, and has its own password.
 - To only watch and never change anything: add `PULSR_ALLOW_ACTIONS='0'` to `/opt/pulsr/.env` and run `sudo pulsr restart`. Agents then no longer update by themselves.
 - Passwords are stored as a hash only. After 6 failed attempts, logging in is blocked for ten minutes.
+- Found a vulnerability? See [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Help and translations are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Pulsr is available under the [MIT license](LICENSE).

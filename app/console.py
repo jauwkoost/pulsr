@@ -1,13 +1,13 @@
 """
-Console: een root-shell op de server, in de browser.
+Console: a root shell on the server, in the browser.
 
-Hoe het werkt
-- Per sessie start er een kort levende hulpcontainer (zelfde image als het dashboard of de agent) met
-  --privileged --pid=host. Die stapt met nsenter in de namen-ruimtes van de server zelf (PID 1),
-  dus je zit echt op de server, als root, niet in een container.
-- Browser <-> dashboard gaat via een WebSocket. Voor een andere server (de thuisserver) maakt de agent
-  zelf een uitgaande WebSocket naar het dashboard; daar hoeft dus geen poort voor open.
-- Als de verbinding wegvalt of 30 minuten niets binnenkomt, wordt de hulpcontainer gestopt (en verwijderd).
+How it works
+- Every session starts a short-lived helper container (same image as the dashboard or the agent) with
+  --privileged --pid=host. It enters the namespaces of the server itself (PID 1) with nsenter,
+  so you really are on the server, as root, not in a container.
+- Browser <-> dashboard goes over a WebSocket. For another server the agent opens an outgoing WebSocket
+  to the dashboard itself, so no port has to be open there.
+- When the connection drops or nothing comes in for 30 minutes, the helper container is stopped (and removed).
 """
 import base64
 import hashlib
@@ -27,10 +27,10 @@ from lang import tr
 
 GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 LABEL = 'pulsr.console'
-IDLE = 1800  # seconden zonder invoer voordat de sessie stopt
+IDLE = 1800  # seconds without input before the session stops
 
 
-# ---------------------------------------------------------------- WebSocket (server en client)
+# ---------------------------------------------------------------- WebSocket (server and client)
 
 def _mask(data, key):
     n = len(data)
@@ -64,7 +64,7 @@ class WS:
         return b
 
     def recv(self):
-        """Geeft (opcode, data). Pings worden beantwoord, fragmenten samengevoegd."""
+        """Returns (opcode, data). Pings are answered, fragments joined."""
         buf, first = b'', None
         while True:
             h = self._read(2)
@@ -132,7 +132,7 @@ class WS:
 
 
 def ws_connect(url, headers):
-    """WebSocket-client voor de agent (wss:// via de gewone https-poort)."""
+    """WebSocket client for the agent (wss:// through the normal https port)."""
     u = urlparse(url)
     port = u.port or (443 if u.scheme == 'https' else 80)
     raw = socket.create_connection((u.hostname, port), timeout=15)
@@ -155,9 +155,9 @@ def ws_connect(url, headers):
 
 # ---------------------------------------------------------------- Docker
 
-# Alles wat in de console of een taak start, komt in een eigen systemd-scope op de server.
-# Zo blijft iets wat je start (bijvoorbeeld een mount met ntfs-3g of een achtergrondproces)
-# gewoon draaien als de hulpcontainer weer verdwijnt, net als bij SSH.
+# Everything started in the console or by a task gets its own systemd scope on the server.
+# That way something you start (a mount with ntfs-3g or a background process, for example)
+# simply keeps running when the helper container disappears, just like with SSH.
 WRAP = ('S=$1; shift; '
         'if command -v systemd-run >/dev/null 2>&1 && systemd-run --scope --quiet --collect true >/dev/null 2>&1; then '
         'exec systemd-run --scope --quiet --collect /bin/sh -c "$S" sh "$@"; fi; '
@@ -196,7 +196,7 @@ def docker(sock_path, method, path, body=None, timeout=30):
 
 
 def own_image(sock_path):
-    """Het image van de container waarin we zelf draaien (daarin zit nsenter)."""
+    """The image of the container we run in ourselves (it contains nsenter)."""
     refs = []
     try:
         with open('/proc/self/mountinfo') as f:
@@ -217,11 +217,11 @@ def own_image(sock_path):
 
 
 def cleanup(sock_path):
-    """Overgebleven hulpcontainers opruimen (bijvoorbeeld na een herstart)."""
+    """Clean up leftover helper containers (after a restart, for example)."""
     try:
         flt = quote(json.dumps({'label': [LABEL]}))
         for c in docker(sock_path, 'GET', '/containers/json?all=1&filters=' + flt) or []:
-            # een hulpcontainer die nog bezig is (bijvoorbeeld met het bijwerken van deze agent) laten we met rust
+            # leave a helper container alone that is still busy (updating this agent, for example)
             if c.get('State') == 'running' and time.time() - (c.get('Created') or 0) < 3600:
                 continue
             try:
@@ -233,7 +233,7 @@ def cleanup(sock_path):
 
 
 def attach(sock_path, cid, stdin):
-    """Koppel aan de uitvoer (en eventueel invoer) van een container. Geeft (socket, al ontvangen bytes)."""
+    """Attach to the output (and possibly input) of a container. Returns (socket, bytes already received)."""
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.connect(sock_path)
     s.sendall((f'POST /containers/{cid}/attach?stream=1&stdin={1 if stdin else 0}&stdout=1&stderr=1 HTTP/1.1\r\n'
@@ -259,10 +259,10 @@ HOST_ENV = ['HOME=/root', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8', 'PATH=/usr/local/sbi
 
 
 def run_host(sock_path, script, args=(), on_output=None, timeout=3600, host=True):
-    """Voer een shell-script uit op de server zelf (als root, via een hulpcontainer).
-    Geeft (exitcode, uitvoer). on_output krijgt de uitvoer in stukjes, terwijl het loopt."""
+    """Run a shell script on the server itself (as root, through a helper container).
+    Returns (exit code, output). on_output gets the output in pieces while it runs."""
     image = own_image(sock_path)
-    # host=False: in de (bevoorrechte) hulpcontainer zelf, met de eigen gereedschappen (zoals smartctl)
+    # host=False: in the (privileged) helper container itself, with its own tools (such as smartctl)
     cmd = NSENTER + [script, *args] if host else ['sh', '-c', script, 'sh', *args]
     body = {
         'Image': image, 'Cmd': cmd, 'Tty': True, 'AttachStdout': True, 'AttachStderr': True, 'Env': HOST_ENV,
@@ -301,7 +301,7 @@ def run_host(sock_path, script, args=(), on_output=None, timeout=3600, host=True
 
 
 class Shell:
-    """Een root-shell op de server via een hulpcontainer, met een echte terminal (tty)."""
+    """A root shell on the server through a helper container, with a real terminal (tty)."""
 
     def __init__(self, sock_path):
         self.sock_path = sock_path
@@ -315,13 +315,13 @@ class Shell:
         body = {
             'Image': image, 'Cmd': cmd, 'Tty': True, 'OpenStdin': True, 'StdinOnce': True,
             'AttachStdin': True, 'AttachStdout': True, 'AttachStderr': True,
-            'Env': ['TERM=xterm-256color', 'HOME=/root', 'LANG=C.UTF-8', 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
+            'Env': ['TERM=xterm-256color', 'HOME=/root', 'LANG=C.UTF-8', 'PULSR_SESSION=1', 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
             'Labels': {LABEL: '1'},
             'HostConfig': {'Privileged': True, 'PidMode': 'host', 'NetworkMode': 'host', 'AutoRemove': True},
         }
         name = 'pulsr-console-' + secrets.token_hex(4)
         self.id = docker(self.sock_path, 'POST', f'/containers/create?name={name}', body)['Id']
-        # aan de container koppelen voordat hij start, zodat er geen uitvoer verloren gaat
+        # attach to the container before it starts, so no output is lost
         self.s, self.pending = attach(self.sock_path, self.id, stdin=True)
         docker(self.sock_path, 'POST', f'/containers/{self.id}/start')
         self.resize(cols, rows)
@@ -356,7 +356,7 @@ class Shell:
 
 
 def serve(ws, sock_path, log=None, label=''):
-    """Koppel een WebSocket aan een nieuwe shell, tot een van beide stopt."""
+    """Connect a WebSocket to a new shell, until one of the two stops."""
     shell = Shell(sock_path)
     started = time.time()
     try:
@@ -413,7 +413,7 @@ def serve(ws, sock_path, log=None, label=''):
 
 
 def relay(a, b):
-    """Twee WebSockets aan elkaar knopen (browser <-> agent)."""
+    """Tie two WebSockets together (browser <-> agent)."""
     def pipe(src, dst):
         try:
             while True:

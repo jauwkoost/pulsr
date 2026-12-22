@@ -63,7 +63,8 @@ main() {
   else
     if [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then die "$dir already exists and is not Pulsr." "$dir bestaat al en is geen Pulsr."; fi
     t "› downloading Pulsr to $dir" "› Pulsr downloaden naar $dir"
-    git clone -q "$repo" "$dir"
+    # the branch stable holds the released versions
+    git clone -q -b "${PULSR_BRANCH:-stable}" "$repo" "$dir" 2>/dev/null || git clone -q "$repo" "$dir"
   fi
   exec bash "$dir/bin/pulsr" setup ${args[@]+"${args[@]}"} <&3
 }
