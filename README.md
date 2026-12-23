@@ -182,6 +182,7 @@ An app is updated with `git pull` and `docker compose up -d --build`. If the fol
 - The dashboard can also manage the servers with an agent. Keep the key in the "Add server" command secret, and use https between servers that are not on the same network.
 - Did the key leak? Replace it with `sudo pulsr new-key`.
 - The root console is off unless you turn it on, and has its own password.
+- With `tmux` on the server, the console keeps running when you close the app or lose the connection; you come back to the same session. **End** in the console closes it for real.
 - To only watch and never change anything: add `PULSR_ALLOW_ACTIONS='0'` to `/opt/pulsr/.env` and run `sudo pulsr restart`. Agents then no longer update by themselves.
 - Passwords are stored as a hash only. After 6 failed attempts, logging in is blocked for ten minutes.
 - Found a vulnerability? See [SECURITY.md](SECURITY.md).

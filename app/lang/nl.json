@@ -916,5 +916,12 @@
  "The previous version is running": "De vorige versie draait",
  "The newer version was rolled back. The next new version can be installed again.": "De nieuwere versie is teruggezet. De volgende nieuwe versie kun je weer installeren.",
  "Go back to version {0}?": "Teruggaan naar versie {0}?",
- "Only the app goes back, not its data. The current version can not be installed again after this; a newer one can.": "Alleen de app gaat terug, niet de gegevens. De huidige versie kun je hierna niet opnieuw installeren; een nieuwere wel."
+ "Only the app goes back, not its data. The current version can not be installed again after this; a newer one can.": "Alleen de app gaat terug, niet de gegevens. De huidige versie kun je hierna niet opnieuw installeren; een nieuwere wel.",
+ "End": "Beëindigen",
+ "keeps running": "doorlopend",
+ "running on the server": "loopt door op de server",
+ "ended": "beëindigd",
+ "You are back in your session; everything kept running": "Je bent terug in je sessie; alles is doorgelopen",
+ "End the session on the server? Anything still running in the console stops.": "De sessie op de server beëindigen? Wat er nog draait in de console stopt dan.",
+ "tmux did not start": "tmux start niet"
 }

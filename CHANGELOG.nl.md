@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md)
 
+## 1.3.0
+
+**Nieuw**
+- De console loopt door als je de app sluit, je telefoon vergrendelt of de verbinding wegvalt (als `tmux` op de server staat). Open hem opnieuw en je bent terug in dezelfde sessie, met wat er intussen gebeurde. **Beëindigen** sluit de sessie echt af
+
 ## 1.2.0
 
 **Nieuw**

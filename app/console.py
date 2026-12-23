@@ -300,6 +300,35 @@ def run_host(sock_path, script, args=(), on_output=None, timeout=3600, host=True
     return code, ''.join(chunks).replace('\r\n', '\n')
 
 
+# The shell: in tmux when possible (keeps running), otherwise an ordinary login shell.
+# An OSC sequence (777) tells the server whether the session keeps running and whether it already existed;
+# the server passes that on as a message and removes it from the output.
+SHELL_SCRIPT = r'''
+cd /root 2>/dev/null || cd /
+SH=bash; command -v bash >/dev/null || SH=sh
+if command -v tmux >/dev/null 2>&1; then
+  C=/tmp/pulsr-tmux.conf
+  printf '%s\n' 'set -gq status off' 'set -gq history-limit 20000' 'set -gq escape-time 10' 'set -gq window-size latest' \
+    'set -gq default-terminal screen-256color' "set -gaq terminal-overrides ',*:smcup@:rmcup@'" > "$C" 2>/dev/null
+  T="tmux -L pulsr -f $C"
+  if $T has-session -t console 2>/dev/null; then
+    printf '\033]777;pulsr;tmux-resumed\007'
+    $T capture-pane -p -J -S -3000 -t console 2>/dev/null | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
+    exec $T attach -t console
+  fi
+  if err=$($T new-session -d -s console -x "${COLS:-100}" -y "${LINES:-30}" "cd /root 2>/dev/null; exec env PULSR_SESSION=1 $SH -l" 2>&1); then
+    printf '\033]777;pulsr;tmux\007'
+    exec $T attach -t console
+  fi
+  printf '\033]777;pulsr;plain\007\033[33m@@TMUX_FAIL@@: %s\033[0m\r\n' "$err"
+else
+  printf '\033]777;pulsr;plain\007'
+fi
+exec $SH -l
+'''
+MARK = re.compile(rb'\x1b\]777;pulsr;([a-z-]+)\x07')
+
+
 class Shell:
     """A root shell on the server through a helper container, with a real terminal (tty)."""
 
@@ -311,11 +340,13 @@ class Shell:
 
     def start(self, cols=100, rows=30):
         image = own_image(self.sock_path)
-        cmd = NSENTER + ['cd /root 2>/dev/null || cd /; if command -v bash >/dev/null; then exec bash -l; else exec sh -l; fi']
+        msg = tr('tmux did not start').replace("'", '').replace('%', '').replace('\\', '')
+        cmd = NSENTER + [SHELL_SCRIPT.replace('@@TMUX_FAIL@@', msg)]
         body = {
             'Image': image, 'Cmd': cmd, 'Tty': True, 'OpenStdin': True, 'StdinOnce': True,
             'AttachStdin': True, 'AttachStdout': True, 'AttachStderr': True,
-            'Env': ['TERM=xterm-256color', 'HOME=/root', 'LANG=C.UTF-8', 'PULSR_SESSION=1', 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'],
+            'Env': ['TERM=xterm-256color', 'HOME=/root', 'LANG=C.UTF-8', 'PULSR_SESSION=1', 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+                    f'COLS={int(cols)}', f'LINES={int(rows)}'],
             'Labels': {LABEL: '1'},
             'HostConfig': {'Privileged': True, 'PidMode': 'host', 'NetworkMode': 'host', 'AutoRemove': True},
         }
@@ -338,6 +369,18 @@ class Shell:
     def resize(self, cols, rows):
         try:
             docker(self.sock_path, 'POST', f'/containers/{self.id}/resize?h={int(rows)}&w={int(cols)}', timeout=5)
+        except Exception:
+            pass
+
+    END_CMD = ['nsenter', '-t', '1', '-m', '-u', '-i', '-n', '-p', '--', 'tmux', '-L', 'pulsr', 'kill-session', '-t', 'console']
+
+    def end(self):
+        """Really end the session that keeps running (tmux) on the server."""
+        if not self.id:
+            return
+        try:
+            ex = docker(self.sock_path, 'POST', f'/containers/{self.id}/exec', {'Cmd': self.END_CMD, 'AttachStdout': False, 'AttachStderr': False}, timeout=10)
+            docker(self.sock_path, 'POST', f"/exec/{ex['Id']}/start", {'Detach': True}, timeout=10)
         except Exception:
             pass
 
@@ -372,11 +415,21 @@ def serve(ws, sock_path, log=None, label=''):
     ws.send_json({'type': 'ready'})
 
     def out():
+        scanned = 0
         try:
             while True:
                 d = shell.read()
                 if not d:
                     break
+                if scanned < 16384:  # the signal is at the start of the output
+                    scanned += len(d)
+                    m = MARK.search(d)
+                    if m:
+                        scanned = 16384
+                        ws.send_json({'type': 'mode', 'mode': m.group(1).decode()})
+                        d = d[:m.start()] + d[m.end():]
+                        if not d:
+                            continue
                 ws.send(WS.BINARY, d)
         except Exception:
             pass
@@ -403,6 +456,8 @@ def serve(ws, sock_path, log=None, label=''):
                     shell.resize(m.get('cols', 80), m.get('rows', 24))
                 elif m.get('type') == 'input':
                     shell.write(str(m.get('data', '')).encode())
+                elif m.get('type') == 'end':
+                    shell.end()
     except Exception:
         pass
     finally:

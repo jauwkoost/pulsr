@@ -182,6 +182,7 @@ Een app wordt bijgewerkt met `git pull` en `docker compose up -d --build`. Staat
 - Het dashboard kan ook de servers met een agent beheren. Houd de sleutel in de opdracht van "Server toevoegen" geheim, en gebruik https tussen servers die niet in hetzelfde netwerk staan.
 - Is de sleutel gelekt? Vervang hem met `sudo pulsr new-key`.
 - De root-console staat uit tot je hem aanzet, en heeft een eigen wachtwoord.
+- Staat `tmux` op de server, dan loopt de console door als je de app sluit of de verbinding wegvalt; je komt terug in dezelfde sessie. **Beëindigen** in de console sluit hem echt af.
 - Alleen kijken en nooit iets wijzigen: zet `PULSR_ALLOW_ACTIONS='0'` in `/opt/pulsr/.env` en voer `sudo pulsr restart` uit. Agents werken zichzelf dan niet meer bij.
 - Wachtwoorden worden alleen versleuteld (als hash) bewaard. Na 6 foute pogingen is inloggen tien minuten geblokkeerd.
 - Een lek gevonden? Zie [SECURITY.md](SECURITY.md).

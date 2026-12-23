@@ -2,6 +2,11 @@
 
 [Nederlands](CHANGELOG.nl.md)
 
+## 1.3.0
+
+**New**
+- The console keeps running when you close the app, lock your phone or lose the connection (when `tmux` is on the server). Open it again and you are back in the same session, with what happened in the meantime. **End** closes the session for real
+
 ## 1.2.0
 
 **New**

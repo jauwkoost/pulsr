@@ -2180,10 +2180,10 @@ function loadAsset(src, css) {
 }
 function openConsole(server) {
   closeConsole(true);
-  C.server = server; C.pw = null; C.ctrl = false;
+  C.server = server; C.pw = null; C.ctrl = false; C.mode = null; C.ending = false;
   const el = document.createElement('div'); el.className = 'term-back'; el.id = 'term';
   el.innerHTML = `
-    <div class="term-h"><div class="tt"><b>Console</b><span>${esc(server)} · «root»</span></div><span class="tstat" id="tstat"></span><button class="btn" id="trec" hidden>«Again»</button><button class="x" data-tclose aria-label="«Close»">×</button></div>
+    <div class="term-h"><div class="tt"><b>Console</b><span>${esc(server)} · «root»</span></div><span class="tstat" id="tstat"></span><button class="btn" id="tend" hidden>«End»</button><button class="btn" id="trec" hidden>«Again»</button><button class="x" data-tclose aria-label="«Close»">×</button></div>
     <form class="term-pw" id="tpw">
       <div class="lock">🔒</div>
       <b>«Console password»</b>
@@ -2200,7 +2200,11 @@ function openConsole(server) {
   if (!history.state?.term) history.pushState({ term: true }, '');
   fitViewport();
   $('#tpw').onsubmit = (e) => { e.preventDefault(); C.pw = $('#tpwi').value; connectConsole(); };
-  $('#trec').onclick = () => connectConsole();
+  $('#trec').onclick = () => { C.ending = false; connectConsole(); };
+  $('#tend').onclick = () => {
+    if (!confirm('«End the session on the server? Anything still running in the console stops.»')) return;
+    C.ending = true; wsSend({ type: 'end' });
+  };
   // pointerdown keeps the keyboard open; the action itself on click (needed for the clipboard on iPhone)
   $('#tkeys').addEventListener('pointerdown', (e) => { if (e.target.closest('[data-k]')) e.preventDefault(); });
   $('#tkeys').addEventListener('click', (e) => {
@@ -2234,6 +2238,13 @@ function fitViewport() {
 window.visualViewport?.addEventListener('resize', fitViewport);
 window.visualViewport?.addEventListener('scroll', fitViewport);
 window.addEventListener('resize', fitViewport);
+function setMode(mode) {
+  C.mode = mode;
+  const keep = mode.startsWith('tmux');
+  $('#tend').hidden = !keep;
+  setTStat(keep ? '«keeps running»' : '«connected»', 'ok');
+  if (mode === 'tmux-resumed') toast('«You are back in your session; everything kept running»');
+}
 function setTStat(text, cls) { const t = $('#tstat'); if (t) { t.textContent = text; t.className = 'tstat ' + (cls || ''); } }
 function termMsg(msg, bad) {
   if (C.term) C.term.write(`\r\n\x1b[${bad ? '31' : '33'}m${msg}\x1b[0m\r\n`);
@@ -2307,15 +2318,21 @@ async function connectConsole() {
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') { C.term?.write(new Uint8Array(e.data)); return; }
     let m = {}; try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m.type === 'ready') { setTStat('«connected»', 'ok'); wsSend({ type: 'resize', cols: C.term.cols, rows: C.term.rows }); C.term.focus(); }
+    if (m.type === 'ready') { if (!C.modeSet) setTStat('«connected»', 'ok'); wsSend({ type: 'resize', cols: C.term.cols, rows: C.term.rows }); C.term.focus(); }
+    else if (m.type === 'mode') { C.modeSet = true; setMode(m.mode); }
     else if (m.type === 'status') termMsg(m.msg);
     else if (m.type === 'error') { termMsg(m.msg, true); setTStat('«error»', 'bad'); }
-    else if (m.type === 'exit') termMsg('«Session ended.»');
+    else if (m.type === 'exit') { C.exited = true; $('#tend').hidden = true; termMsg('«Session ended.»'); }
   };
+  C.exited = false; C.modeSet = false;
   ws.onclose = () => {
     if (C.ws !== ws) return;
     C.ws = null;
-    setTStat('«not connected»', 'bad'); $('#trec').hidden = false;
+    if (C.ending || C.exited) { setTStat('«ended»'); $('#tend').hidden = true; $('#trec').hidden = false; return; }
+    const keep = C.mode?.startsWith('tmux');
+    setTStat(keep ? '«running on the server»' : '«not connected»', keep ? '' : 'bad'); $('#trec').hidden = false;
+    // a session that keeps running: connect again by itself as soon as the app is visible
+    if (keep && !document.hidden) setTimeout(() => { if ($('#term') && !C.ws) connectConsole(); }, 1500);
   };
 }
 window.addEventListener('popstate', () => { if ($('#term') && !history.state?.term) closeConsole(true); });
@@ -2475,6 +2492,7 @@ function start() {
   histTimer = setInterval(() => { if (!document.hidden) S.state?.servers.forEach((s) => loadHistory(s.name)); }, 60000);
 }
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && $('#term') && !C.ws && C.mode?.startsWith('tmux') && !C.ending && !C.exited && $('#tpw').hidden) connectConsole();
   if (document.hidden || !S.state) return;
   refresh();
   if (!es || es.readyState === 2) live();  // reconnect after the phone slept
