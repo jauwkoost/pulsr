@@ -22,6 +22,6 @@ The tests fail when a translation is missing. For a new language, add the file a
 ## Release
 
 1. Set the new version in `app/VERSION` and describe it at the top of `CHANGELOG.md` and `CHANGELOG.nl.md`
-2. Commit to `main`, then create and push the tag: `git tag v1.2.3 && git push origin v1.2.3`
+2. Commit to `main`
 
-GitHub then runs the tests, builds the image, creates the release and moves the branch `stable`. Installations follow `stable`, so nobody gets a version that failed the tests.
+When `app/VERSION` changes on `main`, GitHub runs the tests, builds the image, creates the release with its tag and moves the branch `stable`. Pushing a tag by hand (`git tag v1.2.3 && git push origin v1.2.3`) still works too. Installations follow `stable`, so nobody gets a version that failed the tests.
