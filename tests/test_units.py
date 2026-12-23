@@ -181,6 +181,16 @@ class Registry(unittest.TestCase):
         self.assertIsNone(registry.latest(reg + '/a/b', 'x@sha256:new', 'http'))
 
 
+class PushContact(unittest.TestCase):
+    def test_valid_for_push_services(self):
+        from py_vapid import _check_sub
+        for v in (None, '', 'https://github.com/jauwkoost/pulsr', 'dashboard.example.nl', 'me@example.nl',
+                  'mailto:me@example.nl', 'https://dashboard.example.nl/', 'nonsense'):
+            self.assertTrue(_check_sub(pulsr.push_contact(v)), v)
+        self.assertEqual(pulsr.push_contact('https://github.com/jauwkoost/pulsr'), 'https://github.com')
+        self.assertEqual(pulsr.push_contact('me@example.nl'), 'mailto:me@example.nl')
+
+
 class Channels(unittest.TestCase):
     def test_send(self):
         got = []

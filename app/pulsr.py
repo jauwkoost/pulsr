@@ -59,7 +59,18 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'VERSION')) a
 TZ = os.environ.get('PULSR_TZ') or 'Europe/Amsterdam'
 INSTALL_URL = os.environ.get('PULSR_INSTALL_URL') or 'https://raw.githubusercontent.com/jauwkoost/pulsr/main/install.sh'
 i18n.set_lang(os.environ.get('PULSR_LANG', 'en'))
-PUSH_CONTACT = os.environ.get('PULSR_PUSH_CONTACT', 'https://github.com/jauwkoost/pulsr')  # required for push notifications, not used
+def push_contact(value):
+    """The contact that push services require ('sub'): a mailto: address or an https:// address without a path."""
+    v = (value or '').strip()
+    if v.startswith('mailto:') and '@' in v:
+        return v
+    if '@' in v and ':' not in v:
+        return 'mailto:' + v
+    host = urlparse(v if '://' in v else 'https://' + v).hostname if v else None
+    return f'https://{host}' if host and '.' in host else 'https://github.com'
+
+
+PUSH_CONTACT = push_contact(os.environ.get('PULSR_PUSH_CONTACT'))  # required by push services, not used for anything
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
 INTERVAL = float(os.environ.get('PULSR_INTERVAL', '3'))  # seconds between measurements

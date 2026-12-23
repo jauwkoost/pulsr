@@ -2,6 +2,11 @@
 
 [Nederlands](CHANGELOG.nl.md)
 
+## 1.3.1
+
+**Fixed**
+- Push notifications failed on every device ("Missing 'sub' from claims"): the contact address sent to the push services is now always valid, also when `PULSR_PUSH_CONTACT` contains a path
+
 ## 1.3.0
 
 **New**

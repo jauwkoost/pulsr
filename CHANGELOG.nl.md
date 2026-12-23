@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md)
 
+## 1.3.1
+
+**Opgelost**
+- Pushmeldingen mislukten op elk apparaat ("Missing 'sub' from claims"): het contactadres voor de pushdiensten is nu altijd geldig, ook als `PULSR_PUSH_CONTACT` een pad bevat
+
 ## 1.3.0
 
 **Nieuw**
