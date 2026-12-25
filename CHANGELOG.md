@@ -2,6 +2,11 @@
 
 [Nederlands](CHANGELOG.nl.md)
 
+## 1.4.0
+
+**New**
+- The console has buttons for Ctrl+O and Ctrl+X, so you can save and close a file in nano on your phone
+
 ## 1.3.1
 
 **Fixed**

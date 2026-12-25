@@ -2168,7 +2168,7 @@ function setBadge(n) {
 
 // ---------- console
 const C = { term: null, fit: null, ws: null, server: null, pw: null, ctrl: false };
-const KEYS = [['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl', null], ['^C', '\x03'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'],
+const KEYS = [['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl', null], ['^C', '\x03'], ['^O', '\x0f'], ['^X', '\x18'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'],
   ['«Paste»', 'paste'], ['«Copy|b»', 'copy'], ['|', '|'], ['~', '~'], ['/', '/'], ['-', '-'], ['^D', '\x04'], ['^L', '\x0c']];
 function loadAsset(src, css) {
   return new Promise((ok, bad) => {

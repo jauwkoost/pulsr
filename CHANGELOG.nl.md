@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md)
 
+## 1.4.0
+
+**Nieuw**
+- De console heeft knoppen voor Ctrl+O en Ctrl+X, zodat je op je telefoon een bestand in nano kunt opslaan en sluiten
+
 ## 1.3.1
 
 **Opgelost**
