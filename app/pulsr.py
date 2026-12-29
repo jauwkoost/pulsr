@@ -35,7 +35,9 @@ import console as con
 import discover
 import lang as i18n
 import links
+import packages
 import registry
+import sitescan
 import system as sysm
 from lang import num, tr
 
@@ -50,6 +52,7 @@ PUSH_URL = os.environ.get('PULSR_URL', '').rstrip('/')          # agent: address
 LISTEN = os.environ.get('PULSR_LISTEN', '127.0.0.1:8110')
 ALLOW_ACTIONS = os.environ.get('PULSR_ALLOW_ACTIONS', '1') == '1'
 CONSOLE = os.environ.get('PULSR_CONSOLE', '0') == '1'                    # allow the root console on this server
+PACKAGE_CHECK = os.environ.get('PULSR_PACKAGE_CHECK', '1') == '1'        # ask osv.dev about known holes in the packages of apps
 INSTALL_DIR = os.environ.get('PULSR_DIR', '/opt/pulsr')
 COMMIT = os.environ.get('PULSR_COMMIT', '')                    # the git version of this image
 FOLLOW = os.environ.get('PULSR_FOLLOW', '1') == '1'            # agent: update along with the dashboard
@@ -593,7 +596,11 @@ class Collector:
         self.avail = {}            # container -> newer version in the registry
         threading.Thread(target=self.scan_loop, daemon=True).start()
         threading.Thread(target=self.smart_loop, daemon=True).start()
+        self.vulns = {}            # app -> known holes in its packages
+        self.vulns_error = None
+        self.vulns_ev = threading.Event()
         threading.Thread(target=self.registry_loop, daemon=True).start()
+        threading.Thread(target=self.packages_loop, daemon=True).start()
 
     # ---- why does a container not start?
     def reasons(self):
@@ -773,6 +780,21 @@ class Collector:
             self.smart_error = tr('Disk check failed: {0}', e)
             log(self.smart_error)
 
+    # ---- known holes in the packages of apps, once a day
+    def packages_loop(self):
+        if not PACKAGE_CHECK:
+            return
+        self.vulns_ev.wait(180)
+        while True:
+            self.vulns_ev.clear()
+            try:
+                self.vulns = packages.check([(a['project'], a['dir']) for a in self.apps()], HOST_ROOT if os.path.isdir(HOST_ROOT) else '/')
+                self.vulns_error = None
+            except Exception as e:
+                self.vulns_error = tr('Checking the packages failed: {0}', e)
+                log(self.vulns_error)
+            self.vulns_ev.wait(3600 if self.vulns_error else 86400)
+
     # ---- roll back after an update
     def save_rollbacks(self):
         try:
@@ -803,6 +825,7 @@ class Collector:
         for a in projs.values():
             a['git'] = (self.scan_data.get('apps') or {}).get(a['dir'])
             a['rollback'] = self.rollbacks.get(a['project'])
+            a['vulns'] = self.vulns.get(a['project'])
         return sorted(projs.values(), key=lambda a: a['project'].lower())
 
     # ---- every 5 minutes (or on request): git, updates, restart, SSH, Docker space, watchtower
@@ -864,7 +887,7 @@ class Collector:
         return {'apt': d.get('apt'), 'pkgs': d.get('pkgs') or [], 'reboot': d.get('reboot'), 'ssh': d.get('ssh'),
                 'scanned': d.get('scanned'), 'space': self.space, 'watchtower': self.watchtower, 'error': self.scan_error,
                 'clock': d.get('clock'), 'proxy': checks, 'no_restart': self.no_restart, 'lan_ip': d.get('lan_ip'),
-                'smart': self.smart, 'smart_error': self.smart_error,
+                'smart': self.smart, 'smart_error': self.smart_error, 'packages_error': self.vulns_error,
                 'changelog': d.get('changelog'), 'services': d.get('services') or [], 'security': d.get('security'), 'tailscale': d.get('tailscale')}
 
     def linked(self):
@@ -924,6 +947,11 @@ class Collector:
     def start_job(self, kind, target):
         if kind == 'scan':
             self.scan_ev.set()
+            return None
+        if kind == 'packages':
+            if not PACKAGE_CHECK:
+                raise RuntimeError(tr('The package check is off on {0} (PULSR_PACKAGE_CHECK=0)', NAME))
+            self.vulns_ev.set()
             return None
         if not ALLOW_ACTIONS:
             raise RuntimeError(tr('Actions are off on {0} (PULSR_ALLOW_ACTIONS=0)', NAME))
@@ -1222,6 +1250,12 @@ class Dashboard:
         self.seen_sites = {r[0] for r in self.store.x('SELECT DISTINCT url FROM checks WHERE ok = 1')}
         i18n.set_lang(self.store.get('lang') or i18n.lang())
         self.sites_ev = threading.Event()
+        try:
+            self.scans = json.loads(self.store.get('sitescans') or '{}')   # url -> last security check
+        except ValueError:
+            self.scans = {}
+        self.scan_want = set()   # sites to check right away
+        self.scan_ev = threading.Event()
         self.uptimes = {}
         self.version = 0
         self._sj = {}            # viewer? -> (version, JSON)
@@ -1251,7 +1285,8 @@ class Dashboard:
             s.update({'actions': False, 'console': False, 'authelia': None, 'config': None, 'blocked': []})
             s['jobs'] = [{**j, 'log': ''} for j in s.get('jobs') or []]
             s['containers'] = [{k: v for k, v in c.items() if k != 'why'} for c in s.get('containers') or []]
-        return {**st, 'viewer': True, 'console_ready': False}
+            s['apps'] = [{**a, 'vulns': None} for a in s.get('apps') or []]
+        return {**st, 'sites': [{**x, 'scan': None} for x in st['sites']], 'viewer': True, 'console_ready': False}
 
     def event(self, server, level, kind, title, detail='', ts=None):
         """Put something on the timeline. level: ok, info, warn, bad."""
@@ -1601,6 +1636,36 @@ class Dashboard:
             self.sites_ev.wait(60)
             self.sites_ev.clear()
 
+    # ---- security check of the sites, once a day
+    def scan_site(self, url):
+        host = urlparse(url).hostname
+        own = any(host in (p.get('domains') or []) for s in list(self.servers.values()) for p in s.get('proxies') or [])
+        try:
+            self.scans[url] = sitescan.scan(url, own)
+        except Exception as e:
+            old = self.scans.get(url) or {'items': []}   # keep what we knew
+            self.scans[url] = {**old, 'tried': time.time(), 'error': str(getattr(e, 'reason', e))[:150]}
+        self.bump()
+
+    def scan_loop(self):
+        self.scan_ev.wait(150)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            while True:
+                self.scan_ev.clear()
+                want, self.scan_want = self.scan_want, set()
+                urls = [s['url'] for s in self.site_list()]
+                now, last = time.time(), lambda u: max(self.scans.get(u, {}).get(k) or 0 for k in ('ts', 'tried'))
+                todo = [u for u in urls if u in want or (u in self.seen_sites and now - last(u) > 86400)]
+                if todo:
+                    list(pool.map(self.scan_site, todo))
+                    self.scans = {u: r for u, r in self.scans.items() if u in urls}
+                    self.store.put('sitescans', json.dumps(self.scans))
+                self.scan_ev.wait(600)
+
+    def scan_state(self, url):
+        r = self.scans.get(url)
+        return {**r, 'items': [sitescan.explain(i) for i in r['items']]} if r else None
+
     def sites_state(self):
         cfg_sites = self.site_list()
         out = []
@@ -1611,6 +1676,7 @@ class Dashboard:
             r = dict(self.sites.get(url) or {'url': url})
             r['name'] = name or urlparse(url).hostname
             r['seen'] = url in self.seen_sites
+            r['scan'] = self.scan_state(url)
             r['auto'] = bool(s.get('auto')) if isinstance(s, dict) else False
             rows = self.store.x('SELECT ts, ok, ms FROM checks WHERE url = ? AND ts >= ? ORDER BY ts', (url, since))
             r['uptime'] = round(100 * sum(x[1] for x in rows) / len(rows), 2) if rows else None
@@ -1896,6 +1962,11 @@ class Notifier:
                     why += '\n' + reason_short(c['why'])
                 if why:
                     add(f'c:{n}/{c["name"]}', n, f'{n}: {c["name"]}', why, url, 'bad' if c.get('state') == 'restarting' or c.get('health') == 'unhealthy' else 'warn')
+            for a in s.get('apps') or []:
+                v = a.get('vulns') or {}
+                if (v.get('n') or {}).get('critical'):
+                    names = ', '.join(i['name'] for i in v['items'] if i['lvl'] == 'critical')
+                    add(f"pkg:{n}/{a['project']}", n, tr('{0}: critical hole in a package of {1}', n, a['project']), names[:200], url, 'warn')
             for b in s.get('backups') or []:
                 if not b.get('last'):
                     add(f'b:{n}/{b["name"]}', n, tr('Backup {0}', b["name"]), tr('No backup files found.'), url)
@@ -1906,6 +1977,9 @@ class Notifier:
             if not x.get('ts'):
                 continue
             healthy.add(owner)
+            for i in (x.get('scan') or {}).get('items') or []:
+                if i['lvl'] == 'bad':
+                    add(f"scan:{x['url']}:{i['arg']}", owner, x['name'] + ': ' + i['what'], i['why'], '/#sites', 'bad')
             if not x.get('ok') and x.get('auto') and not x.get('seen'):
                 continue  # found automatically and never been reachable (internal only, for example)
             if not x.get('ok'):
@@ -2549,6 +2623,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {'error': tr('Choose your own password first'), 'must_change': True})
         if u.path == '/api/sites':
             return self.sites(data)
+        if u.path == '/api/sites/scan':
+            urls = [s['url'] for s in DASH.site_list()]
+            url = data.get('url')
+            if url and url not in urls:
+                return self.send(400, {'error': tr('This does not look like a valid address')})
+            DASH.scan_want = DASH.scan_want | ({url} if url else set(urls) & DASH.seen_sites)
+            DASH.scan_ev.set()
+            return self.send(200, {'ok': True})
         if u.path == '/api/server/remove':
             try:
                 DASH.remove_server(str(data.get('server', '')))
@@ -2683,7 +2765,7 @@ class Handler(BaseHTTPRequestHandler):
             kind = str(data.get('kind', ''))
             r = DASH.command(server, {'kind': 'job', 'job': kind, 'target': str(data.get('target', ''))}, timeout=30)
             log(f"task {kind} {data.get('target', '')} on {server} by {self.ip()}: {'started' if r.get('ok') else r.get('error')}")
-            if kind not in ('scan', 'smart') and r.get('ok'):
+            if kind not in ('scan', 'smart', 'packages') and r.get('ok'):
                 label = {'deploy': tr('Update {0}', data.get('target')), 'rollback': tr('Roll back {0} to the previous version', data.get('target')), 'smart': tr('Disk check'), 'apt': tr('Install system updates'), 'reboot': tr('Restart server'), 'prune': tr('Clean up Docker')}.get(kind, kind)
                 DASH.event(server, 'info', 'action', tr('Started: {0}', label), self.who())
             return self.send(200 if r.get('ok') else 502, r)
@@ -2829,7 +2911,7 @@ def run_server():
         log('no login set yet: run "pulsr password" on the server')
     DASH.notifier = Notifier(DASH)
     con.cleanup(DOCKER_SOCK)
-    for fn in (DASH.local_loop, DASH.sites_loop, DASH.cleanup_loop, DASH.notifier.loop, DASH.heartbeat_loop, DASH.probe_loop):
+    for fn in (DASH.local_loop, DASH.sites_loop, DASH.cleanup_loop, DASH.notifier.loop, DASH.heartbeat_loop, DASH.probe_loop, DASH.scan_loop):
         threading.Thread(target=fn, daemon=True).start()
     servers = []
     for addr in LISTEN.split(','):  # for example also the Docker network, for a proxy in a container

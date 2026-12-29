@@ -2,6 +2,12 @@
 
 [Nederlands](CHANGELOG.nl.md)
 
+## 1.5.0
+
+**New**
+- Security check of your websites, every day and with a button under **Sites**: files that should not be public (such as `.env` and `.git`), https, cookies and security headers. You get a notification when a file with possible secrets is public
+- Known security holes in the packages of your apps (npm, Composer and pip), visible when you tap an app. Pulsr sends the names and versions of public packages to osv.dev for this. Turn it off with `PULSR_PACKAGE_CHECK='0'` in `/opt/pulsr/.env`
+
 ## 1.4.0
 
 **New**

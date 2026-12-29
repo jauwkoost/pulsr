@@ -73,6 +73,11 @@ h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0; }
 .sec-h.fold.open + .card { border-radius: 0 0 var(--r) var(--r); margin-top: 0; }
 #sv-apps .sec-h.fold { margin-top: 22px; }
 .arow[data-fixid] { cursor: pointer; }
+.arow.wrap { align-items: flex-start; cursor: default; }
+.arow.wrap .st { margin-top: 7px; }
+.arow.wrap :is(.nm, .sub) { white-space: normal; overflow-wrap: anywhere; }
+.vulns { margin: 12px 0; }
+.vulns summary { cursor: pointer; padding: 8px 0; }
 .sec-h.fold h2 { display: flex; align-items: center; gap: 8px; }
 .fchev { display: inline-block; color: var(--mute); font-size: 20px; line-height: 1; transition: transform .15s; width: 12px; }
 .sec-h.fold.open .fchev { transform: rotate(90deg); }
@@ -465,7 +470,7 @@ body { touch-action: manipulation; }
 .login .aform label { text-align: left; }
 .aform .err { margin: 8px 0 0; }
 /* view-only account: nothing to change */
-.viewer :is([data-mute], [data-siteadd], [data-sitedel], [data-lsearch], [data-scan], [data-smart], [data-ag="edit"], .logbar, .logwrap) { display: none !important; }
+.viewer :is([data-mute], [data-siteadd], [data-sitescan], [data-packages], [data-sitedel], [data-lsearch], [data-scan], [data-smart], [data-ag="edit"], .logbar, .logwrap) { display: none !important; }
 .cfgrow { border-top: 1px solid var(--line); padding: 12px 0; } .cfgrow:first-child { border-top: 0; } .cfgrow .btn { justify-self: start; }
 .why { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 14px; }
 .chan { border-top: 1px solid var(--line); } .chan summary { padding: 12px 0; cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 560; list-style: none; } .chan summary .muted { margin-left: auto; font-weight: 400; }
@@ -647,6 +652,7 @@ function problems(st) {
       else if (c.health === 'unhealthy') add({ ...p, lvl: 'bad', why: '«is running, but reports a problem»' + why });
       else if (c.state === 'exited' && /Exited \((?!0\))/.test(c.status) && !/weeks?|months?/.test(c.status)) add({ ...p, lvl: 'warn', why: statusNl(c.status) + why });
     }
+    for (const a of s.apps || []) if (a.vulns?.n?.critical) add({ lvl: 'warn', server: s.name, what: `«Critical hole in a package of ${a.project}»`, why: a.vulns.items.filter((i) => i.lvl === 'critical').map((i) => i.name).join(', '), key: `pkg:${s.name}/${a.project}`, go: { sheet: ['app', s.name, a.project] } });
     for (const b of s.backups || []) {
       const p = { server: s.name, what: `«Backup» ${b.name}`, key: `b:${s.name}/${b.name}`, go };
       if (!b.last) add({ ...p, lvl: 'bad', why: '«no files found»' });
@@ -657,6 +663,7 @@ function problems(st) {
   if (hb?.set && hb.ok === false) add({ lvl: 'warn', what: '«External monitoring gets no signal»', why: hb.error || '«the address is not reachable»', key: 'heartbeat', go: { sheet: ['set'] } });
   for (const x of st.sites) {
     const p = { site: x.url, what: x.name, key: `s:${x.url}`, go: { sheet: ['s', x.url] } };
+    for (const i of x.scan?.items || []) if (i.lvl === 'bad') add({ ...p, lvl: 'bad', what: `${x.name}: ${i.what}`, why: i.why, key: `scan:${x.url}:${i.arg}` });
     if (x.ts && !x.ok && x.auto && !x.seen) continue;  // found automatically, never been reachable
     if (x.ts && !x.ok) add({ ...p, lvl: 'bad', why: '«not reachable»' + (x.error ? ` · ${x.error}` : '') });
     else if (x.cert_days != null && x.cert_days < 14) add({ ...p, lvl: x.cert_days < 5 ? 'bad' : 'warn', why: `«certificate expires in» ${plural(x.cert_days, '«day»', '«days»')}` });
@@ -1172,7 +1179,7 @@ async function startJob(server, kind, target) {
   if (ask && !confirm(ask())) return;
   try {
     await api('/api/job', { method: 'POST', body: JSON.stringify({ server, kind, target }) });
-    if (kind === 'scan' || kind === 'smart') { toast('«Checking, one moment»'); return; }
+    if (kind === 'scan' || kind === 'smart' || kind === 'packages') { toast('«Checking, one moment»'); return; }
     toast('«Started»');
     await refresh();
     openSheet(kind === 'deploy' || kind === 'rollback' ? 'app' : 'job', server, kind === 'deploy' || kind === 'rollback' ? target : kind.startsWith('img') ? 'img' : kind);
@@ -1462,7 +1469,7 @@ function renderSites(pr) {
   const sitePr = pr.filter((p) => p.site);
   setHtml('#app', `
     ${sitePr.length ? `<div style="margin-bottom:16px">${attnHtml(sitePr)}</div>` : ''}
-    <div class="sv-head"><h2>Sites</h2><span class="muted">«checked every minute · the bars show the last 24 hours»</span><button class="btn sm conbtn" data-siteadd>＋ «Add site»</button></div>
+    <div class="sv-head"><h2>Sites</h2><button class="btn sm conbtn" data-sitescan="">«Check security»</button><button class="btn sm" data-siteadd>＋ «Add site»</button><span class="muted" style="flex-basis:100%">«checked every minute · the bars show the last 24 hours»</span></div>
     <div class="card">${st.sites.length ? st.sites.map(siteRow).join('') : '<div class="empty">«No sites found yet. Pulsr finds them in your proxy; you can add more in» <code>data/config.json</code> «under» <code>sites</code>.</div>'}</div>`);
 }
 function siteRow(x) {
@@ -1473,8 +1480,37 @@ function siteRow(x) {
   return `<button class="srow ${down ? 'down' : ''}" data-sheet="s" data-u="${esc(x.url)}">
     <div class="sr-top"><span class="st ${down ? 'bad' : x.ts ? '' : 'off'}"></span><span class="n">${esc(x.name)}${m ? '<span class="tag">«ignored»</span>' : ''}</span><span class="ms">${x.ms != null ? `<b>${x.ms}</b> ms` : '…'}</span><span class="chev">›</span></div>
     <div class="strip" title="«Last 24 hours, per half hour»">${(x.bars || []).map((b) => `<i class="${b === null ? 'none' : b ? '' : 'down'}"></i>`).join('')}</div>
-    <div class="sr-meta">${down ? `<span class="bad">${esc(x.error || '«not reachable»')}</span>` : esc(host)}${x.uptime != null ? ` · ${dec(x.uptime)}«% reachable»` : ''}${cert ? ` · ${cert}` : ''}</div>
+    <div class="sr-meta">${down ? `<span class="bad">${esc(x.error || '«not reachable»')}</span>` : esc(host)}${scanBrief(x.scan)}${x.uptime != null ? ` · ${dec(x.uptime)}«% reachable»` : ''}${cert ? ` · ${cert}` : ''}</div>
   </button>`;
+}
+// what the security check found, in a few words
+function scanBrief(sc) {
+  const n = (sc?.items || []).filter((i) => i.lvl !== 'info').length;
+  return n ? ` · <span class="${sc.items[0].lvl === 'bad' ? 'bad' : 'warnt'}">${plural(n, '«security issue»', '«security issues»')}</span>` : '';
+}
+const LVDOT = { bad: 'bad', warn: 'warn', info: 'off', critical: 'bad', high: 'warn', moderate: 'off', low: 'off' };
+function scanHtml(x) {
+  if (S.state.viewer) return '';
+  const sc = x.scan;
+  const rows = (sc?.items || []).map((i) => `<div class="arow wrap"><span class="st ${LVDOT[i.lvl]}"></span><div class="tx"><div class="nm">${esc(i.what)}</div><div class="sub">${esc(i.why)}</div></div></div>`).join('');
+  return `<div class="sec-h"><h2>«Security»</h2><small>${sc?.ts ? `«checked» ${ago(sc.ts)}` : '«not checked yet»'} · <button class="link" data-sitescan="${esc(x.url)}">«now»</button></small></div>
+    ${sc?.error ? `<p class="muted">«Could not be checked:» ${esc(sc.error)}</p>` : ''}
+    ${rows ? `<div class="card">${rows}</div>` : sc?.ts ? '<p class="muted">«Nothing found.»</p>' : ''}
+    ${sc?.ts && !sc.files ? '<p class="muted">«This site does not run on one of your servers, so Pulsr did not look for files that should not be public.»</p>' : ''}
+    <p class="muted">«This check looks at settings from the outside. It does not find mistakes in the code of the site itself.»</p>`;
+}
+function vulnHtml(s, a) {
+  if (S.state.viewer) return '';
+  const v = a.vulns, err = s.system?.packages_error;
+  if (!v) return err ? `<p class="muted">${esc(err)}</p>` : '';
+  const lv = { critical: '«critical»', high: '«high»', moderate: '«moderate»', low: '«low»' };
+  const rows = v.items.map((i) => `<div class="arow wrap"><span class="st ${LVDOT[i.lvl]}"></span><div class="tx"><div class="nm">${esc(i.name)} ${esc(i.version)} <span class="tag">${lv[i.lvl]}</span></div><div class="sub">${esc(i.what)}<br>${i.fix ? `«Solved in» ${esc(i.fix)}` : '«No solution yet»'}</div></div></div>`).join('');
+  const total = Object.values(v.n).reduce((x, y) => x + y, 0), more = total - v.items.length;
+  return `<details class="vulns" ${S.vulnOpen ? 'open' : ''} ontoggle="S.vulnOpen = this.open"><summary>${total ? `<b class="${v.n.critical || v.n.high ? 'warnt' : ''}">${plural(total, '«package with a known hole»', '«packages with a known hole»')}</b>` : '«No known holes in the packages»'} <span class="muted">· ${plural(v.packages, '«package»', '«packages»')} · «checked» ${ago(v.ts)}</span></summary>
+    <p class="muted"><button class="link" data-packages="${esc(s.name)}">«Check again»</button></p>
+    ${err ? `<p class="muted">${esc(err)}</p>` : ''}${v.unread ? `<p class="muted">${plural(v.unread, '«file»', '«files»')} «could not be read»</p>` : ''}
+    ${rows ? `<div class="card">${rows}</div>` : ''}${more > 0 ? `<p class="muted">«and ${more} more»</p>` : ''}
+    <p class="muted">«Not every hole can be used in your app. Update these packages in the code of the app and then update the app here.»</p></details>`;
 }
 
 // ---------- chart
@@ -1733,6 +1769,7 @@ function renderJobSheet(body) {
   const top = `<div class="sheet-h"><div style="min-width:0">${head}</div><button class="x" data-close aria-label="«Close»">×</button></div>
     ${facts.length ? `<div class="facts">${facts.map(([l, v]) => `<div class="fact ${String(v).length > 40 ? 'wide' : ''}"><span>${l}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
     ${acts ? `<div class="acts">${acts}</div>` : ''}
+    ${isApp ? vulnHtml(s, a) : ''}
     ${running ? progBig(job) : `<div class="logbar"><span class="muted" style="font-size:13px">${job ? `${{ ok: '«Succeeded»', failed: '«Failed»' }[job.status]} ${ago(job.ended)}${job.ended && job.started ? ` · «took» ${dur(job.ended - job.started)}` : ''}` : '«Not run since the dashboard started»'}</span></div>`}`;
   if (!body.querySelector('#jtop')) body.innerHTML = `<div id="jtop"></div><div class="logwrap"><div class="logs" id="jlog"></div></div>`;
   setHtml('#jtop', top);
@@ -2045,7 +2082,7 @@ function renderSiteSheet(body) {
       <a class="btn pri" href="${esc(x.url)}" target="_blank" rel="noopener">«Open site ↗»</a>
       <button class="btn" data-mute="${esc(key)}" data-on="${isMuted ? 0 : 1}">${isMuted ? '«Show alerts again»' : '«Ignore alerts»'}</button>
       <button class="btn danger" data-sitedel="${esc(x.url)}">«Remove from list»</button>
-    </div>`;
+    </div>${scanHtml(x)}`;
 }
 
 async function loadLogs(toBottom) {
@@ -2358,6 +2395,8 @@ document.addEventListener('click', (e) => {
   const vd = e.target.closest('[data-vdel]'); if (vd) { if (confirm(`«Remove the account ${vd.dataset.vdel}?»`)) api('/api/viewers', { method: 'POST', body: JSON.stringify({ user: vd.dataset.vdel, remove: true }) }).then(() => renderSecSheet()).catch((err) => toast(err.message)); return; }
   if (e.target.closest('[data-selfup]')) return startJob(S.state.servers.find((x) => x.local).name, 'deploy', 'pulsr');
   if (e.target.closest('[data-siteadd]')) { const u = (prompt('«Address of the site, for example https://example.com»') || '').trim(); if (u) saveSite({ url: u }, '«Added, the first check follows right away»'); return; }
+  const ss = e.target.closest('[data-sitescan]'); if (ss) { api('/api/sites/scan', { method: 'POST', body: JSON.stringify(ss.dataset.sitescan ? { url: ss.dataset.sitescan } : {}) }).then(() => toast('«Checking, the results appear here within a minute»'), (x) => toast(x.message)); return; }
+  const pk = e.target.closest('[data-packages]'); if (pk) return startJob(pk.dataset.packages, 'packages', '');
   const sd = e.target.closest('[data-sitedel]'); if (sd) { if (confirm('«Remove this site from the list?»')) saveSite({ url: sd.dataset.sitedel, remove: true }, '«Removed»').then((ok) => ok && closeSheet()); return; }
   const m2 = e.target.closest('[data-m2]'); if (m2) return (m2.dataset.m2 === 'pushtest' ? pushTest() : (S.push === 'on' ? pushOff() : pushOn())).then(() => renderSetSheet());
   const cb = e.target.closest('[data-console]'); if (cb) { if (S.sheet?.kind === 'fix') closeSheet(true); return openConsole(cb.dataset.console); }

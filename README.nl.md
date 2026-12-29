@@ -102,6 +102,14 @@ Pulsr zet de blokkade in de firewall van de server (iptables), in een eigen lijs
 
 Aanvallers wisselen vaak van adres. Gebruik voor automatische bescherming fail2ban en log alleen in met sleutels; Pulsr laat bij Beveiliging zien hoe.
 
+## Je sites en apps controleren op lekken
+
+Pulsr bekijkt je websites elke dag van buitenaf: staat een bestand als `.env` of `.git` openbaar, werkt https, zijn cookies beschermd en welke beveiligingsheaders ontbreken er? Tik bij **Sites** op een site voor het resultaat, of kies **Beveiliging controleren** om alles nu te controleren. Pulsr opent alleen pagina's; het logt niet in en probeert niet in te breken. Naar openbare bestanden zoekt het alleen bij sites die op je eigen servers draaien.
+
+Pulsr vergelijkt ook de pakketten van je apps (`package-lock.json`, `composer.lock` en `requirements.txt`) met [osv.dev](https://osv.dev), een openbare database met bekende lekken. Tik op een app om ze te zien. Alleen namen en versies van openbare pakketten worden verstuurd. Uitzetten: zet `PULSR_PACKAGE_CHECK='0'` in `/opt/pulsr/.env` op die server en voer `sudo pulsr restart` uit.
+
+Fouten in de code van een app zelf, zoals een pagina die gegevens van een ander toont, vindt dit niet.
+
 ## Tweestapsverificatie
 
 1. Open **⋯ → Beveiliging en apparaten** en kies **Instellen** bij Tweestapsverificatie

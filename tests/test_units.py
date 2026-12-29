@@ -16,8 +16,10 @@ import blocklist  # noqa: E402
 import channels  # noqa: E402
 import discover  # noqa: E402
 import lang  # noqa: E402
+import packages  # noqa: E402
 import pulsr  # noqa: E402
 import registry  # noqa: E402
+import sitescan  # noqa: E402
 import system  # noqa: E402
 
 
@@ -99,6 +101,84 @@ class Finding(unittest.TestCase):
             ours = f.read().strip()
         text = f'# Changelog\n\nintro\n\n## 99.0.0\n- new\n\n## {ours}\n- old\n'
         self.assertEqual(system.news(base64.b64encode(text.encode())), ['## 99.0.0', '- new'])
+
+
+class SecurityCheck(unittest.TestCase):
+    def test_site(self):
+        class Leaky(Quiet):
+            def do_GET(self):
+                if self.path == '/.env':
+                    body, code = b'APP_ENV=prod\nDB_PASSWORD=hunter2\n', 200
+                elif self.path == '/away':
+                    self.send_response(302)
+                    self.send_header('Location', 'http://login.invalid/')
+                    return self.end_headers()
+                else:
+                    body, code = b'<html><title>App</title>ref: refs/ A=1</html>', 200   # a single-page app answers everything
+                self.send_response(code)
+                self.send_header('Set-Cookie', 'PHPSESSID=abc; Path=/')
+                self.send_header('Set-Cookie', 'XSRF-TOKEN=abc; Path=/')
+                self.send_header('X-Frame-Options', 'DENY')
+                self.end_headers()
+                self.wfile.write(body)
+        s, addr = serve(Leaky)
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        r = sitescan.scan(f'http://{addr}/')
+        got = [(i['id'], i['arg']) for i in r['items']]
+        self.assertEqual(got[0], ('file', '/.env'))
+        self.assertEqual([g for g in got if g[0] == 'file'], [('file', '/.env')])
+        self.assertIn(('http', ''), got)
+        self.assertEqual([g[1] for g in got if g[0] == 'cookiejs'], ['PHPSESSID'])
+        self.assertIn(('nosniff', ''), got)
+        self.assertNotIn(('frame', ''), got)
+        self.assertNotIn('hunter2', json.dumps(r))
+        self.assertNotIn('file', [i['id'] for i in sitescan.scan(f'http://{addr}/', files=False)['items']])
+        self.assertNotIn('nosniff', [i['id'] for i in sitescan.scan(f'http://{addr}/away', files=False)['items']])
+        for i in r['items']:
+            self.assertTrue(sitescan.explain(i)['why'])
+
+    def test_packages(self):
+        asked = []
+
+        class Osv(Quiet):
+            def do_POST(self):
+                q = json.loads(self.rfile.read(int(self.headers['Content-Length'])))['queries']
+                asked.extend((x['package']['name'], x['version']) for x in q)
+                self.reply({'results': [{'vulns': [{'id': 'GHSA-1'}, {'id': 'GHSA-2'}, {'id': 'GONE'}]} if x['package']['name'] == 'lodash' else {} for x in q]})
+
+            def do_GET(self):
+                self.reply({
+                    '/v1/vulns/GHSA-1': {'summary': 'Bad', 'database_specific': {'severity': 'CRITICAL'}, 'affected': [
+                        {'package': {'ecosystem': 'npm', 'name': 'lodash'}, 'ranges': [{'type': 'SEMVER', 'events': [{'introduced': '0'}, {'fixed': '3.0.1'}, {'introduced': '4.0.0'}, {'fixed': '4.17.9'}]}]},
+                        {'package': {'ecosystem': 'npm', 'name': 'other'}, 'ranges': [{'type': 'SEMVER', 'events': [{'fixed': '9.0.0'}]}]}]},
+                    '/v1/vulns/GHSA-2': {'summary': 'Less bad', 'database_specific': {'severity': 'LOW'}, 'affected': [
+                        {'package': {'ecosystem': 'npm', 'name': 'lodash'}, 'ranges': [{'type': 'SEMVER', 'events': [{'fixed': '4.17.21'}]}]}]},
+                    '/v1/vulns/GONE': {'withdrawn': '2026-01-01T00:00:00Z'}}[self.path])
+        s, addr = serve(Osv)
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        old, packages.API = packages.API, 'http://' + addr
+        self.addCleanup(setattr, packages, 'API', old)
+        npm = 'https://registry.npmjs.org/x.tgz'
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(d + '/srv/shop/server/node_modules/x')
+            os.makedirs(d + '/srv/empty')
+            lock = {'packages': {'': {'version': '1.0.0'}, 'node_modules/lodash': {'version': '4.17.1', 'resolved': npm}, 'node_modules/@a/b': {'version': '2.0.0', 'resolved': npm},
+                                 'node_modules/tool': {'version': '1.0.0', 'resolved': npm, 'dev': True}, 'node_modules/private': {'version': '1.0.0', 'resolved': 'https://npm.corp/x.tgz'}}}
+            for p in ('/srv/shop/server/package-lock.json', '/srv/shop/server/node_modules/x/package-lock.json'):
+                with open(d + p, 'w') as f:
+                    json.dump(lock, f)
+            with open(d + '/srv/shop/requirements.txt', 'w') as f:
+                f.write('Django[x]==4.2.1\nrequests>=2\n# old==1.0\n')
+            with open(d + '/srv/shop/composer.lock', 'w') as f:
+                f.write('broken')
+            out = packages.check([('shop', '/srv/shop'), ('empty', '/srv/empty')], d)
+        self.assertEqual(sorted(asked), [('@a/b', '2.0.0'), ('django', '4.2.1'), ('lodash', '4.17.1')])
+        self.assertEqual(list(out), ['shop'])
+        self.assertEqual((out['shop']['n']['critical'], out['shop']['packages'], out['shop']['unread']), (1, 3, 1))
+        self.assertEqual({k: out['shop']['items'][0][k] for k in ('name', 'lvl', 'holes', 'fix', 'what')},
+                         {'name': 'lodash', 'lvl': 'critical', 'holes': 2, 'fix': '4.17.21', 'what': 'Bad'})
 
 
 class Reasons(unittest.TestCase):

@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md)
 
+## 1.5.0
+
+**Nieuw**
+- Beveiligingscontrole van je websites, elke dag en met een knop bij **Sites**: bestanden die niet openbaar mogen zijn (zoals `.env` en `.git`), https, cookies en beveiligingsheaders. Je krijgt een melding als een bestand met mogelijke geheimen openbaar staat
+- Bekende lekken in de pakketten van je apps (npm, Composer en pip), zichtbaar als je op een app tikt. Pulsr stuurt hiervoor namen en versies van openbare pakketten naar osv.dev. Uitzetten kan met `PULSR_PACKAGE_CHECK='0'` in `/opt/pulsr/.env`
+
 ## 1.4.0
 
 **Nieuw**

@@ -98,7 +98,7 @@ class Api(unittest.TestCase):
         self.assertFalse(any(s['actions'] or s['console'] for s in st['servers']))
         for p in ('/api/add-server', '/api/security', '/api/settings', '/api/channels', '/api/logs?server=main&id=1', '/api/logsearch?q=x', '/api/console/ws', '/api/links'):
             self.assertEqual(v(p)[0], 403, p)
-        for p in ('/api/action', '/api/job', '/api/account', '/api/viewers', '/api/config', '/api/settings', '/api/block', '/api/mute', '/api/sites',
+        for p in ('/api/action', '/api/job', '/api/account', '/api/viewers', '/api/config', '/api/settings', '/api/block', '/api/mute', '/api/sites', '/api/sites/scan',
                   '/api/console/open', '/api/2fa/setup', '/api/channels', '/api/sessions/revoke', '/api/server/remove', '/api/auto', '/api/authelia', '/api/links'):
             self.assertEqual(v(p, {})[0], 403, p)
         self.assertEqual(c('/api/viewers', {'user': 'guest', 'remove': True})[0], 200)

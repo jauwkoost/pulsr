@@ -17,6 +17,7 @@ services:
       - PULSR_TOKEN=${PULSR_TOKEN:?run "sudo pulsr setup" first}
       - PULSR_ALLOW_ACTIONS=${PULSR_ALLOW_ACTIONS:-1}
       - PULSR_CONSOLE=${PULSR_CONSOLE:-0}              # 1 = root console in the browser for this server
+      - PULSR_PACKAGE_CHECK=${PULSR_PACKAGE_CHECK:-1}  # 0 = do not ask osv.dev about known holes in the packages of apps
       - PULSR_HEARTBEAT_URL=${PULSR_HEARTBEAT_URL:-}
       - PULSR_INTERVAL=${PULSR_INTERVAL:-3}
       - PULSR_INSTALL_URL=${PULSR_INSTALL_URL:-}

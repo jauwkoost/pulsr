@@ -102,6 +102,14 @@ Pulsr puts the block in the firewall of the server (iptables), in a list of its 
 
 Attackers often switch addresses. For automatic protection, use fail2ban and log in with keys only; Pulsr shows how under Security.
 
+## Checking your sites and apps for holes
+
+Once a day Pulsr looks at your websites from the outside: is a file such as `.env` or `.git` public, does https work, are cookies protected and which security headers are missing? Tap a site under **Sites** for the result, or choose **Check security** to check them all now. Pulsr only opens pages; it does not log in and does not try to break in. It only looks for public files on sites that run on your own servers.
+
+Pulsr also compares the packages of your apps (`package-lock.json`, `composer.lock` and `requirements.txt`) with [osv.dev](https://osv.dev), a public database of known holes. Tap an app to see them. Only names and versions of public packages are sent. To turn this off, set `PULSR_PACKAGE_CHECK='0'` in `/opt/pulsr/.env` on that server and run `sudo pulsr restart`.
+
+This does not find mistakes in the code of an app itself, such as a page that shows someone else's data.
+
 ## Two-factor authentication
 
 1. Open **⋯ → Security and devices** and choose **Set up** under Two-factor authentication
